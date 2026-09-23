@@ -12,6 +12,11 @@ Lines are kept if:
   - they fall within the final `tail_lines` lines (safety anchor for
     end-of-log signals the allowlist might miss).
 
+Kept lines longer than `max_line_chars` are cut to their head plus a
+`… <N chars>` marker. printLog on ODE solvers dumps whole force vectors
+on one line (`EulerImplicitSolver`'s `initial f` / `final f`), which the
+tail anchor would otherwise keep verbatim.
+
 The function returns a `(filtered_text, dropped_count)` tuple so callers
 can attach the dropped-line count to their response shape — that's the
 agent's cue that a retry with `verbose=True` might be warranted.
@@ -39,6 +44,8 @@ _KEEP_PATTERNS = (
     re.compile(r"SUCCESS:"),
     re.compile(r"__SOFA_MCP_"),
 )
+
+MAX_LINE_CHARS = 300
 
 QP_INFEASIBLE_RE = re.compile(r"QP infeasible")
 _TRACEBACK_OPEN_RE = re.compile(r"Traceback \(most recent call last\)")
@@ -70,12 +77,21 @@ def _collapse_runs(lines):
     return collapsed
 
 
-def compact_log(text: str, *, tail_lines: int = 20) -> Tuple[str, int]:
+def _cap_line(line: str, max_chars: int) -> str:
+    if len(line) <= max_chars:
+        return line
+    return f"{line[:max_chars]} … <{len(line)} chars>"
+
+
+def compact_log(
+    text: str, *, tail_lines: int = 20, max_line_chars: int = MAX_LINE_CHARS
+) -> Tuple[str, int]:
     """Filter `text` to a compact subset; return (filtered_text, dropped).
 
     Behaviour:
       - Empty input → ("", 0).
-      - Input shorter than `tail_lines` → returned verbatim with 0 dropped.
+      - Input shorter than `tail_lines` → every line kept (still length-capped),
+        0 dropped.
       - Otherwise, allowlist + multi-line traceback state + tail anchor.
     """
     if not text:
@@ -84,7 +100,10 @@ def compact_log(text: str, *, tail_lines: int = 20) -> Tuple[str, int]:
     lines = text.splitlines()
     n = len(lines)
     if n <= tail_lines:
-        return text, 0
+        if all(len(ln) <= max_line_chars for ln in lines):
+            return text, 0
+        out = "\n".join(_cap_line(ln, max_line_chars) for ln in lines)
+        return out + ("\n" if text.endswith("\n") else ""), 0
 
     keep = [False] * n
 
@@ -110,7 +129,7 @@ def compact_log(text: str, *, tail_lines: int = 20) -> Tuple[str, int]:
     for i in range(tail_start, n):
         keep[i] = True
 
-    kept_lines = [lines[i] for i in range(n) if keep[i]]
+    kept_lines = [_cap_line(lines[i], max_line_chars) for i in range(n) if keep[i]]
     kept_lines = _collapse_runs(kept_lines)
     # `dropped` counts every original line not shown on its own output line:
     # allowlist-dropped noise plus duplicates folded into a (×N) annotation.

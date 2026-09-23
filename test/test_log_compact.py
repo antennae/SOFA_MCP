@@ -189,6 +189,26 @@ class TestCompactLog(unittest.TestCase):
         kept_count = out.count("\n") + 1
         self.assertEqual(kept_count + dropped, 101)
 
+    def test_long_tail_lines_capped(self):
+        # EulerImplicitSolver printLog on a 646-point body: one ~15k-char
+        # `final f` line per step, kept by the tail anchor.
+        vec = " ".join(["0.123456 -0.654321 1e-05"] * 646)
+        lines = [f"[INFO] [EulerImplicitSolver(odesolver)] final f = {vec} step{i}"
+                 for i in range(200)]
+        lines.insert(100, "[ERROR] " + "x" * 1000)
+        out, dropped = compact_log("\n".join(lines), tail_lines=20, max_line_chars=300)
+        self.assertLess(len(out), 21 * 400)
+        self.assertIn("chars>", out)
+        self.assertIn("[ERROR] xxx", out)
+        self.assertEqual(out.count("\n") + 1 + dropped, 201)
+
+    def test_short_input_long_line_capped(self):
+        text = "short\n" + "y" * 5000 + "\n"
+        out, dropped = compact_log(text, tail_lines=20, max_line_chars=300)
+        self.assertEqual(dropped, 0)
+        self.assertTrue(out.startswith("short\n"))
+        self.assertTrue(out.endswith("<5000 chars>\n"))
+
 
 if __name__ == "__main__":
     unittest.main()
