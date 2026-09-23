@@ -19,6 +19,21 @@ def createScene(rootNode):
 
 
 class TestSceneWriter(unittest.TestCase):
+    def test_summarize_scene_sibling_import(self):
+        # Multi-file scene: createScene imports a sibling module. Without
+        # scene_dir the wrapper runs from /tmp and the import fails.
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "scene_common.py"), "w") as f:
+                f.write("POSITION = [0, 0, 0]\n")
+            content = "import scene_common\n" + MINIMAL_SCENE.replace(
+                "position=[0, 0, 0]", "position=scene_common.POSITION"
+            )
+            self.assertFalse(summarize_scene(content)["success"])
+            result = summarize_scene(content, scene_dir=d)
+            self.assertTrue(result["success"], f"Failed with: {result.get('error')}")
+            self.assertFalse(any(n.startswith(".sofa_mcp_summarize_") for n in os.listdir(d)))
+
     def test_summarize_scene(self):
         result = summarize_scene(MINIMAL_SCENE)
         self.assertTrue(result["success"], f"Failed with: {result.get('error')}")

@@ -334,7 +334,7 @@ def validate_scene(
 
 def summarize_scene(
     script_content: str, *, timeout_s: int = 30, verbose: bool = False,
-    env: Dict[str, Any] = None,
+    env: Dict[str, Any] = None, scene_dir: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Builds the scene graph and returns a structured summary + basic rule checks.
 
@@ -349,6 +349,11 @@ def summarize_scene(
     `env`, when given, is merged over the current environment for the scene
     subprocess (not replacing it — SOFA_ROOT/PYTHONPATH must survive). Lets a
     caller summarize a scene variant selected by an env var.
+
+    `scene_dir`, when given, is the directory of the scene file the content
+    came from: the temp wrapper is written there and run with it as cwd, so
+    sibling imports (`import common`) and `__file__`-relative paths resolve
+    as they do under `runSofa`.
     """
     from sofa_mcp._log_compact import compact_log
 
@@ -359,9 +364,16 @@ def summarize_scene(
     create_scene_function = _build_scene_source(script_content)
     summary_wrapper = _build_summary_wrapper(create_scene_function)
 
-    with tempfile.NamedTemporaryFile(suffix=".py", mode="w", encoding="utf-8", delete=False) as tmp:
-        tmp.write(summary_wrapper)
-        tmp_path = tmp.name
+    cwd: Optional[str] = None
+    if scene_dir:
+        cwd = str(pathlib.Path(scene_dir).expanduser().absolute())
+        tmp_path = os.path.join(cwd, f".sofa_mcp_summarize_{uuid.uuid4().hex[:8]}.py")
+        with open(tmp_path, "w", encoding="utf-8") as tmp:
+            tmp.write(summary_wrapper)
+    else:
+        with tempfile.NamedTemporaryFile(suffix=".py", mode="w", encoding="utf-8", delete=False) as tmp:
+            tmp.write(summary_wrapper)
+            tmp_path = tmp.name
 
     def _failure(message: str, error: str) -> Dict[str, Any]:
         response: Dict[str, Any] = {"success": False, "message": message, "error": error}
@@ -379,6 +391,7 @@ def summarize_scene(
             text=True,
             timeout=timeout_s,
             env=subprocess_env,
+            cwd=cwd,
         )
 
         if result.returncode != 0:

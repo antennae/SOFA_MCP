@@ -262,13 +262,17 @@ def _truncate_log(
     return head + sep + tail
 
 
-def _summarize_anomalies(content: str, env: Dict[str, Any] = None) -> Dict[str, Any]:
+def _summarize_anomalies(
+    content: str, env: Dict[str, Any] = None, scene_dir: str = None,
+) -> Dict[str, Any]:
     """Return {anomalies, summarize_error?}. Defensive against summarize_scene
     failure modes (timeout, runtime error) — the no-checks shape uses .get().
     """
     from sofa_mcp.architect import scene_writer
 
-    summary = scene_writer.summarize_scene(content, timeout_s=SUMMARIZE_TIMEOUT_S, env=env)
+    summary = scene_writer.summarize_scene(
+        content, timeout_s=SUMMARIZE_TIMEOUT_S, env=env, scene_dir=scene_dir,
+    )
     anomalies = summary.get("checks") or []
     out: Dict[str, Any] = {"anomalies": anomalies}
     if not summary.get("success"):
@@ -372,7 +376,7 @@ def diagnose_scene(
 
     merged_env = _merge_env(env)
 
-    summary_part = _summarize_anomalies(content, env=env)
+    summary_part = _summarize_anomalies(content, env=env, scene_dir=str(path.parent))
     anomalies = summary_part["anomalies"]
 
     # Tempfile created with delete=False so the runner subprocess can write to it
