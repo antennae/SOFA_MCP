@@ -125,21 +125,23 @@ def run_and_extract(scene_path: str, steps: int, dt: float, node_path: str, fiel
         with open(output_path, "w") as f:
             json.dump({"metadata": meta, "data": results}, f)
 
-        # Optimization: Only return shape and a tiny preview to the LLM
-        last_step_data = results[-1] if results else None
+        # Only return shape and a tiny preview to the LLM: the shape is
+        # [steps, *per_step_shape]; the preview holds the first 5 rows of the
+        # first and last steps so a change over the run is visible.
+        def _peek(step_data):
+            if isinstance(step_data, list):
+                return step_data[:5]
+            return step_data if isinstance(step_data, (int, float, bool)) else str(step_data)[:100]
+
         data_shape = []
         data_preview = None
-        
-        if last_step_data is not None:
+        if results:
             import numpy as np
             try:
-                data_shape = list(np.array(last_step_data).shape)
-                if len(last_step_data) > 5:
-                    data_preview = last_step_data[:5] # Just a peek
-                else:
-                    data_preview = last_step_data
-            except:
-                data_preview = str(last_step_data)[:100]
+                data_shape = [len(results)] + list(np.array(results[-1]).shape)
+            except Exception:
+                data_shape = [len(results)]
+            data_preview = {"first_step": _peek(results[0]), "last_step": _peek(results[-1])}
 
         return {
             "success": True, 

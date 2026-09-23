@@ -60,8 +60,12 @@ def test_run_and_extract_success(scene_path):
         assert len(data["data"]) == steps
         assert data["metadata"]["field"] == field
 
-    assert result["data_preview"] != [[0.0, 0.0, 0.0]]
-    assert len(result["data_preview"][0]) == 3
+    assert result["data_shape"][0] == steps
+    assert result["data_shape"][-1] == 3
+    last = result["data_preview"]["last_step"]
+    assert last != [[0.0, 0.0, 0.0]]
+    assert len(last[0]) == 3
+    assert len(result["data_preview"]["first_step"][0]) == 3
 
 def test_run_and_extract_invalid_node(scene_path):
     steps = 1

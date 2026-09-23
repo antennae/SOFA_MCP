@@ -104,7 +104,7 @@ def _runs_in_flight() -> dict:
 
 
 @mcp.tool()
-async def server_status(log_tail: int = 20) -> dict:
+async def server_status(log_tail: int = 5) -> dict:
     """Returns server uptime, plugin-cache freshness, recent log lines, and the in-flight scene-run table (`runs_in_flight`) for diagnose/probe calls still executing, whether submitted as MCP tasks or blocking calls.
 
     Use when a previous call returned a transport error and you want to
@@ -154,7 +154,7 @@ def update_data_field(scene_path: str, object_name: str, field_name: str, new_va
 
 @mcp.tool()
 def run_and_extract(scene_path: str, steps: int, dt: float, node_path: str, field: str) -> dict:
-    """Runs a SOFA simulation and extracts data from a specified field at each step. Results are saved to a file."""
+    """Runs a SOFA simulation and extracts data from a specified field at each step. Results are saved to a file; the response carries `data_shape` as [steps, *per_step_shape] and `data_preview` with the first rows of the first and last steps."""
     return stepping.run_and_extract(scene_path, steps, dt, node_path, field)
 
 
