@@ -11,7 +11,7 @@ import pathlib as _pathlib
 
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 
-from typing import Any
+from typing import Any, Optional
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import Progress
 from fastmcp.utilities.tasks import TaskConfig
@@ -206,24 +206,64 @@ def find_indices_by_region(
     return mesh_inspector.find_indices_by_region(file_path, axis, mode, value, tolerance)
 
 
+def _scene_source(script_content: Optional[str], scene_path: Optional[str]):
+    """Resolve the two ways a scene can be passed. Returns (content, scene_dir,
+    error). Exactly one of the two must be given."""
+    if (script_content is None) == (scene_path is None):
+        return None, None, {
+            "success": False,
+            "error": "Pass exactly one of `script_content` or `scene_path`.",
+        }
+    if script_content is not None:
+        return script_content, None, None
+    loaded = scene_writer.load_scene(scene_path)
+    if not loaded.get("success"):
+        return None, None, loaded
+    return loaded["content"], str(_pathlib.Path(loaded["path"]).parent), None
+
+
 @mcp.tool()
-def validate_scene(script_content: str, verbose: bool = False) -> dict:
-    """Validates a SOFA scene snippet by initializing and animating one step (dt=0.01).
+def validate_scene(
+    script_content: Optional[str] = None,
+    verbose: bool = False,
+    scene_path: Optional[str] = None,
+) -> dict:
+    """Validates a SOFA scene by initializing and animating one step (dt=0.01).
+
+    Pass the scene as `script_content`, or as `scene_path` for a scene on disk:
+    it then runs from the file's directory, so sibling imports (`import common`)
+    and `__file__`-relative paths resolve.
 
     `verbose=False` (default) compacts captured SOFA stdout to plugin loads,
     convergence, errors, and tracebacks. Set `verbose=True` for the full log.
     """
-    return scene_writer.validate_scene(script_content, verbose=verbose)
+    content, scene_dir, error = _scene_source(script_content, scene_path)
+    if error:
+        return error
+    return scene_writer.validate_scene(
+        content, verbose=verbose,
+        output_filename=scene_path if scene_dir else None,
+    )
 
 
 @mcp.tool()
-def summarize_scene(script_content: str, verbose: bool = False) -> dict:
+def summarize_scene(
+    script_content: Optional[str] = None,
+    verbose: bool = False,
+    scene_path: Optional[str] = None,
+) -> dict:
     """Summarizes the scene graph (nodes/objects) and runs basic checks.
+
+    Pass the scene as `script_content`, or as `scene_path` for a scene on disk
+    (runs from the file's directory, so sibling imports resolve).
 
     `verbose=False` (default) compacts captured SOFA stderr/stdout on the
     failure path. Success path is unchanged (only the parsed summary is returned).
     """
-    return scene_writer.summarize_scene(script_content, verbose=verbose)
+    content, scene_dir, error = _scene_source(script_content, scene_path)
+    if error:
+        return error
+    return scene_writer.summarize_scene(content, verbose=verbose, scene_dir=scene_dir)
 
 
 @mcp.tool()
