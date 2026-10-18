@@ -431,6 +431,9 @@ def query_sofa_component(
             data_fields[fname] = {
                 "type": data.getValueTypeString(),
                 "value": str(data.getValue()),
+                # Unset optional fields print the type's zero; isSet tells
+                # "unset = no bound" apart from "set to 0" (e.g. minForce).
+                "isSet": bool(data.isSet()),
                 "help": str(data.getHelp()),
             }
 

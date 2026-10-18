@@ -394,22 +394,26 @@ def summarize_scene(
             cwd=cwd,
         )
 
-        if result.returncode != 0:
-            return _failure("Scene summary failed.", result.stderr or result.stdout or "")
-
         summary_line = None
         for line in (result.stdout or "").splitlines()[::-1]:
             if line.startswith("SCENE_SUMMARY_JSON:"):
                 summary_line = line
                 break
 
+        # Check for the payload before the returncode: SofaPython3 can segfault
+        # at interpreter teardown after the summary was already printed, and
+        # that run is a success, not a failure.
         if not summary_line:
+            if result.returncode != 0:
+                return _failure("Scene summary failed.", result.stderr or result.stdout or "")
             return _failure("Scene summary did not produce JSON output.", result.stdout or "")
 
         import json
 
         payload = summary_line[len("SCENE_SUMMARY_JSON:") :]
         parsed = json.loads(payload)
+        if result.returncode != 0:
+            parsed["teardown_returncode"] = result.returncode
         return parsed
 
     except subprocess.TimeoutExpired:

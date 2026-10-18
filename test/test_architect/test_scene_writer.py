@@ -34,6 +34,18 @@ class TestSceneWriter(unittest.TestCase):
             self.assertTrue(result["success"], f"Failed with: {result.get('error')}")
             self.assertFalse(any(n.startswith(".sofa_mcp_summarize_") for n in os.listdir(d)))
 
+    def test_summarize_scene_survives_teardown_segfault(self):
+        # SofaPython3 can segfault at interpreter finalization after the
+        # summary JSON is printed; that run must still report success.
+        content = (
+            "import atexit, os, signal\n"
+            "atexit.register(lambda: os.kill(os.getpid(), signal.SIGSEGV))\n"
+            + MINIMAL_SCENE
+        )
+        result = summarize_scene(content)
+        self.assertTrue(result["success"], f"Failed with: {result.get('error')}")
+        self.assertEqual(result.get("teardown_returncode"), -11)
+
     def test_summarize_scene(self):
         result = summarize_scene(MINIMAL_SCENE)
         self.assertTrue(result["success"], f"Failed with: {result.get('error')}")
