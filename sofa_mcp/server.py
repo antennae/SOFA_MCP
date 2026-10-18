@@ -46,8 +46,25 @@ def _log_server_event(level: str, message: str) -> None:
         pass
 
 
-# Create the MCP server instance
-mcp = FastMCP("SOFA MCP")
+# Create the MCP server instance. `instructions` reaches the client's system
+# prompt every session; keep it to when-to-use, details live in SKILL.md.
+mcp = FastMCP(
+    "SOFA MCP",
+    instructions="""\
+Tools that run and inspect SOFA scenes. Use them instead of writing your own SofaPython3 harness.
+
+- A scene that runs but misbehaves (NaN, blow-up, wrong displacement, never settles): start with \
+diagnose_scene(scene_path, steps=N). One call gives the health rules, runtime smell tests, \
+per-step displacement and captured solver logs.
+- To test a hypothesis: perturb_and_run (change one Data field or dt and re-measure), or \
+enable_logs_and_run for one component's runtime log.
+- Before adding or changing a component: query_sofa_component, search_sofa_components, \
+get_plugins_for_components. Don't guess Data fields or plugin names.
+- After editing a scene: validate_scene(scene_path=...). It catches silent failures a Python \
+traceback misses (factory miss, missing mesh, zero-size state).
+
+Full workflows: the sofa-mcp skill (SKILL.md).""",
+)
 
 # MCP Tasks (spec 2026-07-28, extension io.modelcontextprotocol/tasks). The
 # three scene-running tools are declared task-capable in "optional" mode: a
