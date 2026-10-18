@@ -1,8 +1,20 @@
 # SOFA MCP
 
-> An MCP server that bridges LLM agents with the [SOFA](https://www.sofa-framework.org/) physics simulation framework.
+> An MCP server that lets LLM agents author, validate, debug, and render [SOFA](https://www.sofa-framework.org/) physics scenes from natural-language prompts.
 
-The server exposes SOFA's component registry, scene validation, STL→volumetric meshing, simulation stepping, and headless rendering as MCP tools, so an LLM agent can author and verify scenes directly from natural-language prompts.
+For SOFA users who want an agent in the loop when building scenes, and for agent builders who want a real physics backend to drive.
+
+![Three colored legs bending asymmetrically toward a common point](archiv/assets/tri_leg_cables_snapshot.png)
+
+<!-- TODO: demo GIF from mcp_demo/*.webm -->
+
+**Status:** research / portfolio project, no SLA. Tested against SOFA v24.12 with SofaPython3, SoftRobots, and SoftRobots.Inverse.
+
+## What it produces
+
+- **A scene file that initializes.** `validate_scene` runs it in a subprocess and fails on factory misses, removed constraints, missing meshes, and invalid linear systems, not just Python errors.
+- **A health report.** `summarize_scene` checks nine scene rules (plugins, animation loop, solvers, constraints, mappings, topology, collision, units); `diagnose_scene` steps the scene and flags NaN, divergence, and QP infeasibility.
+- **Pictures and numbers.** `render_scene_snapshot` renders the final frame headlessly; `run_and_extract` saves a field's per-step values to a file.
 
 ## Quick start
 
@@ -42,10 +54,7 @@ claude mcp add --transport http --scope user sofa-mcp http://127.0.0.1:8000/mcp
 
 Verify with `claude mcp list` (should show `sofa-mcp: ✓ connected`) or `/mcp` inside a session. Tools appear as `mcp__sofa-mcp__<tool_name>`.
 
-Two things to know:
-
-1. **Claude Code does not start the server for you.** HTTP servers are attach-only; start `sofa-mcp` before (or during) the session. Registration persists either way — if the server isn't running, the tools just show as disconnected until it is.
-2. **If the server dies mid-session**, calls fail with `MCP error -32000: Connection closed`. Restart the server, then run `/mcp` to reconnect; check `~/.sofa_mcp_results/server.log` for the crash trace.
+Claude Code does not start the server; start `sofa-mcp` before or during the session. If the server dies mid-session (`MCP error -32000: Connection closed`), restart it, run `/mcp` to reconnect, and check `~/.sofa_mcp_results/server.log`.
 
 Other MCP clients (Gemini CLI, Cursor, Copilot CLI) connect the same way — point a `streamable-http` server entry at `http://127.0.0.1:8000/mcp` in the client's MCP config.
 
@@ -62,11 +71,13 @@ The agent goes through roughly these tool calls:
 3. The agent writes the `createScene(root)` body, gathering all `RequiredPlugin` calls at the top.
 4. **`validate_scene`** confirms the scene initializes and animates one step.
 5. **`write_and_test_scene`** re-validates and saves it to [`archiv/tri_leg_cables.py`](./archiv/tri_leg_cables.py).
-6. **`render_scene_snapshot`** runs the simulation for 150 steps and renders the final state:
-
-![Three colored legs bending asymmetrically toward a common point](archiv/assets/tri_leg_cables_snapshot.png)
+6. **`render_scene_snapshot`** runs the simulation for 150 steps and renders the final state (the image at the top of this README).
 
 The cables in the rendered scene contract by 22mm, 12mm, and 5mm — asymmetric values added by hand after the agent's initial draft, to make the deformation visually clear. Each leg's color comes from its `OglModel`; the renderer auto-discovers every `MechanicalObject` and pulls colors from sibling visual nodes.
+
+## Second example: inverse control
+
+[`archiv/tri_leg_inverse.py`](./archiv/tri_leg_inverse.py) turns the same robot into an inverse problem: each leg gets a `PositionEffector` goal, and `QPInverseProblemSolver` (SoftRobots.Inverse) finds the cable forces that move each tip to its goal. `test/test_observer/test_inverse_authoring.py` checks it runs 80 steps with no QP infeasibility or convergence stall.
 
 ## What's inside
 
@@ -104,3 +115,7 @@ Two execution boundaries to know about:
 
 - **`scene_writer.py` and `mesh_generator.py`** spawn `~/venv/bin/python` subprocesses to run SOFA / gmsh — isolation by design.
 - **`stepping.py` and `renderer.py`** load scenes in-process via `importlib`. Faster, but state can leak across calls.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
