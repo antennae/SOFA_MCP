@@ -173,7 +173,7 @@ def _is_registered_component(component_name: str) -> Tuple[bool, Optional[str]]:
     then falls back to the live ObjectFactory listing. Used to distinguish
     "name is a typo / plugin not loaded" from "name is real but the dummy
     instantiation context isn't sufficient" — see
-    `docs/feedback_2026-05-14_query_component_context_bug.md`.
+    `docs/feedback/feedback_2026-05-14_query_component_context_bug.md`.
     """
     try:
         from . import plugin_cache

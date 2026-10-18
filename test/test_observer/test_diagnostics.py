@@ -383,7 +383,7 @@ def test_check_excessive_displacement_skips_missing_extent():
 def test_check_excessive_displacement_routes_nan_to_solver_diverged():
     """Non-finite displacement must surface as `solver_diverged` carrying
     `first_nan_step`, not as `excessive_displacement` with an "infx the mesh
-    extent" message. See docs/feedback_2026-05-14_pneunet_session.md #7."""
+    extent" message. See docs/feedback/feedback_2026-05-14_pneunet_session.md #7."""
     metrics = {
         "max_displacement_per_mo": {"/a": float("inf"), "/b": float("nan")},
         "nan_first_step": 11,

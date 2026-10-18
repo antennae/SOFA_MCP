@@ -12,7 +12,7 @@ something it **cannot already do** with its native `Read` / `Write` / `Edit` /
 This is a deliberately critical pass — the goal is a tight, all-load-bearing
 surface for a portfolio piece, not flattery. It complements the earlier
 "Usefulness assessment (agent perspective)" in
-`docs/feedback_2026-04-30_mor_trunk_session.md`, which asked "is the MCP useful
+`docs/feedback/feedback_2026-04-30_mor_trunk_session.md`, which asked "is the MCP useful
 *at all*"; this doc asks "does *each tool* pull its weight."
 
 ## Tier 1 — Load-bearing (the reason this MCP exists)

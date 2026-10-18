@@ -2,7 +2,7 @@
 
 **Date:** 2026-06-13
 **Status:** Design approved; implementation pending.
-**Motivates:** Most-called MCP tool across sessions (17× in one MOR session). Three open issues from `docs/feedback_2026-05-20_cantilever_pendulum_session.md` (#1 template ignored, #2 no template list, #3 universal-field noise) plus the false-negative bug in `docs/feedback_2026-05-14_query_component_context_bug.md`.
+**Motivates:** Most-called MCP tool across sessions (17× in one MOR session). Three open issues from `docs/feedback/feedback_2026-05-20_cantilever_pendulum_session.md` (#1 template ignored, #2 no template list, #3 universal-field noise) plus the false-negative bug in `docs/feedback/feedback_2026-05-14_query_component_context_bug.md`.
 
 ## Problem
 

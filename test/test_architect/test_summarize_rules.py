@@ -523,7 +523,7 @@ def test_rule_7_meshtopology_src_link_to_vtk_loader_is_volumetric():
     """Regression: MeshTopology(src='@loader') with a sibling MeshVTKLoader
     pointing at a .vtk file should NOT trigger rule 7. The previous check
     only looked at MeshTopology.filename and missed the src-link pattern.
-    Verbatim from docs/feedback_2026-04-30 bug 4."""
+    Verbatim from docs/feedback/feedback_2026-04-30 bug 4."""
     plugins = list(P_BASE) + [
         "Sofa.Component.IO.Mesh",                       # MeshVTKLoader
         "Sofa.Component.Topology.Container.Constant",   # MeshTopology
@@ -558,7 +558,7 @@ def test_rule_7_barycentric_in_subnode_whose_parent_uses_vtk_loader():
     rule 7B. The rule already walks up to the parent; the bug was that
     _node_is_volumetric returned False on the loader-fed parent (same
     root cause as test_rule_7_meshtopology_src_link_to_vtk_loader_is_volumetric).
-    Verbatim from docs/feedback_2026-04-30 bug 5."""
+    Verbatim from docs/feedback/feedback_2026-04-30 bug 5."""
     plugins = list(P_BASE) + [
         "Sofa.Component.IO.Mesh",
         "Sofa.Component.Topology.Container.Constant",

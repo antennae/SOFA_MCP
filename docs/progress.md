@@ -2,7 +2,7 @@
 
 *Last updated 2026-04-30 (Step 3 shipped + MOR-trunk dogfooding feedback)*
 
-This file is the historical record of work that has shipped. The forward-looking roadmap lives in `docs/plan.md`; the technical specification for the `diagnose_scene` toolkit lives in `docs/specs/2026-04-26-diagnose-scene-plan-v2.1.md`. Real-world dogfooding feedback lives in `docs/feedback_*.md` files.
+This file is the historical record of work that has shipped. The forward-looking roadmap lives in `docs/plan.md`; the technical specification for the `diagnose_scene` toolkit lives in `docs/specs/2026-04-26-diagnose-scene-plan-v2.1.md`. Real-world dogfooding feedback lives in `docs/feedback/`.
 
 ---
 
@@ -192,10 +192,10 @@ future work if a real scene hits it.
 
 ## Real-world dogfooding events
 
-- **2026-04-30 — MOR-trunk authoring session.** Used the MCP from a separate Claude Code session in `~/workspace/sofa` to author a 4-cable soft-trunk scene for kPCA Model Order Reduction work (final output `~/workspace/MOR/scene/trunk/trunk.py`, 100 steps, 113mm tip displacement, no NaN). Net assessment: **net positive** — `validate_scene` and `diagnose_scene` together caught a `GenericConstraintSolver` v25.12 deprecation + verified physics in two calls, work the user estimated at ~5 manual cycles otherwise. Surfaced 7 concrete bugs / friction points (3 real bugs, 2 false-positive Rule 7 paths, 3 ergonomic gaps) — full report at `docs/feedback_2026-04-30_mor_trunk_session.md`, prioritized punch list folded into `docs/plan.md` Phase 6.3.
+- **2026-04-30 — MOR-trunk authoring session.** Used the MCP from a separate Claude Code session in `~/workspace/sofa` to author a 4-cable soft-trunk scene for kPCA Model Order Reduction work (final output `~/workspace/MOR/scene/trunk/trunk.py`, 100 steps, 113mm tip displacement, no NaN). Net assessment: **net positive** — `validate_scene` and `diagnose_scene` together caught a `GenericConstraintSolver` v25.12 deprecation + verified physics in two calls, work the user estimated at ~5 manual cycles otherwise. Surfaced 7 concrete bugs / friction points (3 real bugs, 2 false-positive Rule 7 paths, 3 ergonomic gaps) — full report at `docs/feedback/feedback_2026-04-30_mor_trunk_session.md`, prioritized punch list folded into `docs/plan.md` Phase 6.3.
 
-- **2026-06-19 — trunk_hyper FOM instability debug (round 1).** Hyperelastic trunk that segfaulted in runSofa and diverged under gravity. Used the MCP after ~2 h manual bisection. Four friction items; shipped 2026-06-30 as `fe78335` (rule_6 `mstate` exemption, `diagnose_scene(env=...)`, `displacement_series`, `compact_log`); `min_element_volume` series deferred. Report: `docs/feedback_2026-06-19_trunk_hyper_diagnose.md`.
-- **2026-07-10 — trunk_hyper (round 2).** `diagnose_scene` called "the workhorse"; `env` override and log compaction judged well. New items: 400-step run hit the 90 s runner budget with no override or job mode; a rule_6 clamp-node flag (unverified against the June fix); `dt` precedence undocumented. Folded into `docs/plan.md` Phase 6.4; the timeout ask maps to Phase 7 (FastMCP 4 Tasks). Report: `docs/feedback_2026-07-10_trunk_hyper.md`.
+- **2026-06-19 — trunk_hyper FOM instability debug (round 1).** Hyperelastic trunk that segfaulted in runSofa and diverged under gravity. Used the MCP after ~2 h manual bisection. Four friction items; shipped 2026-06-30 as `fe78335` (rule_6 `mstate` exemption, `diagnose_scene(env=...)`, `displacement_series`, `compact_log`); `min_element_volume` series deferred. Report: `docs/feedback/feedback_2026-06-19_trunk_hyper_diagnose.md`.
+- **2026-07-10 — trunk_hyper (round 2).** `diagnose_scene` called "the workhorse"; `env` override and log compaction judged well. New items: 400-step run hit the 90 s runner budget with no override or job mode; a rule_6 clamp-node flag (unverified against the June fix); `dt` precedence undocumented. Folded into `docs/plan.md` Phase 6.4; the timeout ask maps to Phase 7 (FastMCP 4 Tasks). Report: `docs/feedback/feedback_2026-07-10_trunk_hyper.md`.
 ---
 
 ## Phase 6.1 Step 4 — Probe library (high-leverage pair) ✅ (2026-05-02)

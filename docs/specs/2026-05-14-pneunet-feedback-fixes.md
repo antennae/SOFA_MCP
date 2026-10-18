@@ -2,7 +2,7 @@
 
 ## Context
 
-During a pneunet bending-actuator authoring session, the reporter hit a cluster of MCP issues — most importantly, `validate_scene` returned `success: true` while SOFA had silently disabled a `FixedProjectiveConstraint` and the `MeshVTKLoader` had loaded zero positions (because the validator runs from `/tmp` and `__file__`-relative mesh paths broke). That single false positive cost ~5 round-trips. The full feedback in `docs/feedback_2026-05-14_pneunet_session.md` and `docs/feedback_2026-05-14_query_component_context_bug.md` lists 7 + 1 issues. The user asked for a plan covering **all** of them.
+During a pneunet bending-actuator authoring session, the reporter hit a cluster of MCP issues — most importantly, `validate_scene` returned `success: true` while SOFA had silently disabled a `FixedProjectiveConstraint` and the `MeshVTKLoader` had loaded zero positions (because the validator runs from `/tmp` and `__file__`-relative mesh paths broke). That single false positive cost ~5 round-trips. The full feedback in `docs/feedback/feedback_2026-05-14_pneunet_session.md` and `docs/feedback/feedback_2026-05-14_query_component_context_bug.md` lists 7 + 1 issues. The user asked for a plan covering **all** of them.
 
 Goal: every `success: true` from the validator should mean "scene actually works"; introspection tools should never falsely claim a registered component is missing; renamed-component round-trips should be eliminated.
 

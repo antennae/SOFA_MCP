@@ -12,7 +12,7 @@
 
 ## Context
 
-From `docs/feedback_2026-04-30_mor_trunk_session.md`:
+From `docs/feedback/feedback_2026-04-30_mor_trunk_session.md`:
 
 - **Bug 4 (rule 7A):** A `Trunk` node has `MeshVTKLoader` + `MeshTopology(src='@loader')`. `_node_is_volumetric` reads `MeshTopology.filename`, which is empty in this pattern (the file is on the loader). Result: rule 7A fires `error` even though SOFA initializes the scene fine.
 - **Bug 5 (rule 7B):** A cable subnode has `BarycentricMapping` whose parent is `Trunk`. The rule already walks up to `Trunk` via `parent_map`, but `_node_is_volumetric(Trunk)` returns `False` for the same reason as Bug 4. Same root cause.
@@ -26,7 +26,7 @@ From `docs/feedback_2026-04-30_mor_trunk_session.md`:
 | `sofa_mcp/architect/scene_writer.py` | modify `write_scene` (line 318) | Add `encoding="utf-8"` to output file open |
 | `test/test_architect/test_summarize_rules.py` | add 2 tests near the existing rule-7 cluster (line 388) | Cover both false-positive shapes from the user's session |
 | `test/test_architect/test_scene_writer.py` | add 1 test near the existing `test_write_scene_writes_file` (line 45) | Cover em-dash UTF-8 round-trip through `write_scene` |
-| `docs/feedback_2026-04-30_mor_trunk_session.md` | mark items 1, 2, 3 (rule 7 + write_scene) resolved | Bookkeeping |
+| `docs/feedback/feedback_2026-04-30_mor_trunk_session.md` | mark items 1, 2, 3 (rule 7 + write_scene) resolved | Bookkeeping |
 | `docs/plan.md` Phase 6.3 table | mark items #1, #2 shipped | Bookkeeping |
 | `docs/progress.md` | new entry "Phase 6.3 #1 + #2" | History |
 
@@ -45,7 +45,7 @@ Add this test method to the `TestSceneWriter` class in `test/test_architect/test
 ```python
     def test_write_scene_handles_utf8_in_docstring(self):
         # Em-dash (U+2014) and other unicode in a docstring used to crash
-        # write_scene with 'ascii' codec can't encode... — see docs/feedback_2026-04-30.
+        # write_scene with 'ascii' codec can't encode... — see docs/feedback/feedback_2026-04-30.
         script = '''
 def createScene(rootNode):
     """Soft trunk scene — uses cable actuators."""
@@ -132,7 +132,7 @@ def test_rule_7_meshtopology_src_link_to_vtk_loader_is_volumetric():
     """Regression: MeshTopology(src='@loader') with a sibling MeshVTKLoader
     pointing at a .vtk file should NOT trigger rule 7. The previous check
     only looked at MeshTopology.filename and missed the src-link pattern.
-    Verbatim from docs/feedback_2026-04-30 bug 4."""
+    Verbatim from docs/feedback/feedback_2026-04-30 bug 4."""
     plugins = list(P_BASE) + [
         "Sofa.Component.IO.Mesh",                       # MeshVTKLoader
         "Sofa.Component.Topology.Container.Constant",   # MeshTopology
@@ -266,7 +266,7 @@ def test_rule_7_barycentric_in_subnode_whose_parent_uses_vtk_loader():
     rule 7B. The rule already walks up to the parent; the bug was that
     _node_is_volumetric returned False on the loader-fed parent (same
     root cause as test_rule_7_meshtopology_src_link_to_vtk_loader_is_volumetric).
-    Verbatim from docs/feedback_2026-04-30 bug 5."""
+    Verbatim from docs/feedback/feedback_2026-04-30 bug 5."""
     plugins = list(P_BASE) + [
         "Sofa.Component.IO.Mesh",
         "Sofa.Component.Topology.Container.Constant",
@@ -348,13 +348,13 @@ EOF
 ## Task 3: Bookkeeping — mark items shipped in docs
 
 **Files:**
-- Modify: `docs/feedback_2026-04-30_mor_trunk_session.md`
+- Modify: `docs/feedback/feedback_2026-04-30_mor_trunk_session.md`
 - Modify: `docs/plan.md`
 - Modify: `docs/progress.md`
 
 - [ ] **Step 1: Mark items resolved in feedback file**
 
-In `docs/feedback_2026-04-30_mor_trunk_session.md`:
+In `docs/feedback/feedback_2026-04-30_mor_trunk_session.md`:
 
 1. Change `### 4. \`MeshTopology\` from \`.vtk\` flagged as non-volumetric` → `### 4. \`MeshTopology\` from \`.vtk\` flagged as non-volumetric ✅ (resolved 2026-04-30)`
 2. Change `### 5. \`BarycentricMapping\` flagged as non-volumetric parent on cable subnodes` → `### 5. \`BarycentricMapping\` flagged as non-volumetric parent on cable subnodes ✅ (resolved 2026-04-30)`
@@ -397,7 +397,7 @@ together in two commits (one per bug class).
 - [ ] **Step 4: Commit the docs**
 
 ```bash
-git add docs/feedback_2026-04-30_mor_trunk_session.md docs/plan.md docs/progress.md
+git add docs/feedback/feedback_2026-04-30_mor_trunk_session.md docs/plan.md docs/progress.md
 git commit -m "$(cat <<'EOF'
 docs: mark Phase 6.3 #1 + #2 shipped
 

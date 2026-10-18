@@ -97,7 +97,7 @@ Rewrite around the demo. Hero: tri_leg_cables PNG + best `mcp_demo/*.webm` conve
 
 ### Phase 6.3 — Field-feedback punch list
 
-Real-world dogfooding from the MOR-trunk authoring session (2026-04-30, full report at `docs/feedback_2026-04-30_mor_trunk_session.md`) surfaced 8 concrete fixes. None blocked the user's task; all were workaround-able. Listed in the user's priority order:
+Real-world dogfooding from the MOR-trunk authoring session (2026-04-30, full report at `docs/feedback/feedback_2026-04-30_mor_trunk_session.md`) surfaced 8 concrete fixes. None blocked the user's task; all were workaround-able. Listed in the user's priority order:
 
 | # | Item | Severity | Why it matters |
 |---|---|---|---|
@@ -116,7 +116,7 @@ Real-world dogfooding from the MOR-trunk authoring session (2026-04-30, full rep
 
 ### Phase 6.4 — trunk_hyper feedback rounds (2026-06-19, 2026-07-10)
 
-Two dogfooding rounds from the hyperelastic-trunk instability debug (`docs/feedback_2026-06-19_trunk_hyper_diagnose.md`, `docs/feedback_2026-07-10_trunk_hyper.md`). Round one shipped 2026-06-30 on `feature/trunk-hyper-feedback-2026-06-19` (commit `fe78335`). Round two is untriaged as of 2026-09-02.
+Two dogfooding rounds from the hyperelastic-trunk instability debug (`docs/feedback/feedback_2026-06-19_trunk_hyper_diagnose.md`, `docs/feedback/feedback_2026-07-10_trunk_hyper.md`). Round one shipped 2026-06-30 on `feature/trunk-hyper-feedback-2026-06-19` (commit `fe78335`). Round two is untriaged as of 2026-09-02.
 
 | # | Item | Severity | Status / plan |
 |---|---|---|---|
