@@ -256,6 +256,10 @@ def _capture_metrics(root, mos, dt, steps):
 
     max_disp = {p: 0.0 for p, _ in mos}
     max_force = {p: 0.0 for p, _ in mos}
+    # Per-step max displacement per MO, same contract as diagnose_scene's
+    # `displacement_series`: one entry per step, None where the MO's position
+    # went non-finite.
+    disp_series = {p: [] for p, _ in mos}
     nan_step = None
 
     initial_pos = {}
@@ -274,16 +278,19 @@ def _capture_metrics(root, mos, dt, steps):
                 pos_now = raw_now if raw_now is not None else []
                 pos0 = initial_pos.get(path) or []
                 disp = 0.0
+                finite = True
                 for p, p0 in zip(pos_now, pos0):
                     d2 = sum((float(a) - float(b)) ** 2 for a, b in zip(p, p0))
                     if _m.isnan(d2) or _m.isinf(d2):
                         nan_step = step if nan_step is None else nan_step
+                        finite = False
                         continue
                     disp = max(disp, _m.sqrt(d2))
+                disp_series[path].append(disp if finite else None)
                 if disp > max_disp.get(path, 0.0):
                     max_disp[path] = disp
             except Exception:
-                pass
+                disp_series[path].append(None)
             try:
                 raw_forces = mo.findData("force").value
                 forces = raw_forces if raw_forces is not None else []
@@ -303,7 +310,7 @@ def _capture_metrics(root, mos, dt, steps):
         "nan_first_step": nan_step,
         "max_displacement_per_mo": max_disp,
         "max_force_per_mo": max_force,
-    }
+    }, disp_series
 
 
 def _run_perturb(scene_path, spec):
@@ -323,7 +330,7 @@ def _run_perturb(scene_path, spec):
 
     Sofa.Simulation.init(root)
     mos = _collect_unmapped_mos(root)
-    metrics = _capture_metrics(root, mos, dt, steps)
+    metrics, displacement_series = _capture_metrics(root, mos, dt, steps)
 
     return {
         "success": True,
@@ -331,6 +338,7 @@ def _run_perturb(scene_path, spec):
         "parameter_changes_applied": applied,
         "parameter_changes_failed": failed,
         "metrics": metrics,
+        "displacement_series": displacement_series,
     }
 
 

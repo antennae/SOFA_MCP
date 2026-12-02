@@ -187,8 +187,8 @@ def test_summarize_scene_round_trip_over_mcp(mcp_server_url):
     # Domain expectation: Rule 4 fires.
     rule_4 = [c for c in checks if c.get("rule") == "rule_4_linear_solver"]
     assert rule_4, "rule_4_linear_solver not present in checks"
-    assert rule_4[0]["severity"] == "error", (
-        f"expected rule_4 error, got {rule_4[0]['severity']}"
+    assert rule_4[0]["severity"] == "note", (
+        f"expected rule_4 note, got {rule_4[0]['severity']}"
     )
     assert "linear solver" in rule_4[0]["message"].lower()
 

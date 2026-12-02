@@ -98,7 +98,8 @@ def _scaffold_template_for(template: Optional[str]) -> str:
     falls back to `Vec3d` for anything unrecognized (bare `Rigid` → `Rigid3d`)."""
     if not template:
         return "Vec3d"
-    t = str(template)
+    # A pair template ("In,Out", as on mappings) scaffolds its input side.
+    t = str(template).split(",")[0].strip()
     for key in _SCAFFOLD_POSITIONS:
         if t == key or t == key[:-1]:  # "Rigid3" matches "Rigid3d"
             return key
@@ -367,6 +368,33 @@ def query_sofa_component(
                     if not template:
                         res = try_create(child, component_name, tmpl="Vec3d")
 
+        # Pair template ("In,Out"): a mapping needs an input state of the In
+        # template in its parent node and an output state of the Out template
+        # in its own node. Retry in a fresh two-node scaffold that has both.
+        # With no template requested and no default, use a registered pair,
+        # Vec3d,Vec3d when there is one.
+        if (res is None or isinstance(res, Exception)) and not context_components:
+            pairs = [t for t in (metadata.get("templates") if metadata else None) or []
+                     if t.count(",") == 1]
+            pair = template or (metadata.get("default_template") if metadata else None)
+            if not pair and pairs:
+                pair = "Vec3d,Vec3d" if "Vec3d,Vec3d" in pairs else pairs[0]
+            parts = [p.strip() for p in str(pair).split(",")] if pair else []
+            if len(parts) == 2:
+                in_key = _scaffold_template_for(parts[0])
+                out_key = _scaffold_template_for(parts[1])
+                in_node = root.addChild("pairInputNode")
+                in_node.addObject("MechanicalObject", template=in_key, name="dummy_input",
+                                  position=_SCAFFOLD_POSITIONS[in_key])
+                out_node = in_node.addChild("pairOutputNode")
+                out_node.addObject("MechanicalObject", template=out_key, name="dummy_output",
+                                   position=_SCAFFOLD_POSITIONS[out_key])
+                try:
+                    res = out_node.addObject(component_name, template=pair,
+                                             input="@../dummy_input", output="@./dummy_output")
+                except Exception as e:
+                    res = e
+
         # Still failing: registered → metadata-only success; else → unknown error.
         if res is None or isinstance(res, Exception):
             error_text = str(res) if res is not None else "Unknown error (addObject returned None)"
@@ -470,6 +498,71 @@ def query_sofa_component(
     except Exception as e:
         return {"error": f"An error occurred: {e}"}
 
+
+
+_QUERY_RUNNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_query_runner.py")
+_QUERY_TIMEOUT_S = 60
+
+
+def query_sofa_component_isolated(
+    component_name: str,
+    template: str = None,
+    context_components: list[dict] = None,
+    include_universal: bool = False,
+    timeout_s: int = _QUERY_TIMEOUT_S,
+) -> dict:
+    """Run `query_sofa_component` in a fresh subprocess with a timeout.
+
+    Instantiating an arbitrary class can kill or hang the Python process
+    (in a sweep of the registry, MeshSampler and ConnectToOptiTrack_Optim
+    killed it and ReceiveMarkersFromMotiveAPI hung it), so the server never
+    does it in its own process. A crash or timeout comes back as
+    `success: false` saying which."""
+    import subprocess
+    import tempfile
+
+    args = {
+        "component_name": component_name,
+        "template": template,
+        "context_components": context_components,
+        "include_universal": include_universal,
+    }
+    with tempfile.NamedTemporaryFile(suffix=".json", mode="w", delete=False, encoding="utf-8") as f:
+        json.dump(args, f)
+        args_path = f.name
+    out_path = args_path[:-5] + ".out.json"
+    try:
+        try:
+            proc = subprocess.run(
+                [os.path.expanduser("~/venv/bin/python"), _QUERY_RUNNER, args_path, out_path],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=timeout_s,
+            )
+        except subprocess.TimeoutExpired:
+            return {
+                "success": False,
+                "class_name": component_name,
+                "error": f"Timeout: instantiating {component_name} did not return within {timeout_s}s.",
+            }
+        try:
+            with open(out_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, json.JSONDecodeError):
+            tail = "\n".join(((proc.stderr or "") + (proc.stdout or "")).splitlines()[-20:])
+            how = (f"was killed by signal {-proc.returncode}" if proc.returncode < 0
+                   else f"exited with code {proc.returncode}")
+            return {
+                "success": False,
+                "class_name": component_name,
+                "error": f"The query subprocess {how} while instantiating {component_name}; no result.",
+                "output_tail": tail,
+            }
+    finally:
+        for p in (args_path, out_path):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
 
 
 def _factory_query_for_rename(component_name: str) -> Optional[str]:

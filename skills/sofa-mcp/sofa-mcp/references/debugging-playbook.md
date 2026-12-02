@@ -26,25 +26,26 @@ Write the expected vs. observed values down before running anything. They are th
 
 ### Step 2 — Sanity report (cheap, always do this first)
 
-Call `diagnose_scene(scene_path, steps=N, dt=...)`. This is the unified entry point: it runs `summarize_scene`'s 9 structural Health Rules, then runs the scene in a subprocess for `steps` iterations and folds in runtime + structural smell tests. Pick `steps`: 5–10 for a quick read, 50+ if you want a fuller trajectory. Default `dt` is 0.01.
+Call `diagnose_scene(scene_path, steps=N, dt=...)`. This is the unified entry point: it runs `summarize_scene`'s structural Health Rules, then runs the scene in a subprocess for `steps` iterations and folds in runtime + structural smell tests. Pick `steps`: 5–10 for a quick read, 50+ if you want a fuller trajectory. Default `dt` is 0.01.
 
 The response gives you, in one shot:
 
-- `anomalies[]` — Health-Rule checks (slugs `rule_1_plugins` … `rule_9_units`) AND smell-test slugs:
+- `anomalies[]` — runtime smell-test slugs:
   - `excessive_displacement` (warning ≥10× extent, error ≥100× extent) — primary numerical-blowup detector
   - `solver_iter_cap_hit` — NNCG/BGS hit `maxIterations`; carries `steps_hit_cap: [...]`
   - `inverse_objective_not_decreasing` — QP objective stalled over the last 5 steps
   - `qp_infeasible_in_log` — `QP infeasible` warnings emitted by qpOASES; carries `match_count`
   - `multimapping_node_has_solver` — structural anti-pattern (a `*MultiMapping` and an ODE solver in the same node)
+- `structural_notes[]` — Health-Rule checks (slugs `rule_1_plugins` … `rule_9_units`, no rule 7), severity `note`. Heuristics over the scene graph; they have flagged working scenes. Treat one as a lead to check, not a verdict.
 - `metrics.{nan_first_step, max_displacement_per_mo, max_force_per_mo}` — per-MO trajectory summary
 - `extents_per_mo`, `solver_iterations`, `objective_series` — raw signals the smell tests are derived from; use them to sanity-check the slugs and reason past their thresholds
 - `displacement_series` — per-MO max displacement **per step** (length = `steps`; a `null` entry marks a step where that MO went non-finite). Read this when the symptom is "healthy until step N then detonates" — the scalar `max_displacement_per_mo` hides that shape, but the series shows the flat-then-spike trajectory and the exact blowup step
 - `solver_logs` — captured stdout/stderr from the subprocess, head-and-tail truncated. The full log was scanned by smell tests before truncation, so anything in the elided middle has already been processed
 
-Read the full `anomalies` list — not just `error`-severity. A scene that passed authoring rules can still drift in the user's edits. Especially watch for:
+Read the full `anomalies` list — not just `error`-severity — and skim `structural_notes`. Especially watch for:
 
-- **Rule 9 (units) warnings** — surprisingly common in scenes that "used to work" but were edited. A `youngModulus=5000` in an SI scene means 5 kPa rubber, not 5 GPa steel. Mismatched units explain many "deformation too small/large" symptoms.
-- **Rule 5 (constraint handling) errors** — if the user added a `*Constraint` without realizing FreeMotionAnimationLoop / GenericConstraintCorrection is now required.
+- **Rule 9 (units) notes** — surprisingly common in scenes that "used to work" but were edited. A `youngModulus=5000` in an SI scene means 5 kPa rubber, not 5 GPa steel. Mismatched units explain many "deformation too small/large" symptoms.
+- **Rule 5 (constraint handling) notes** — if the user added a `*Constraint` without realizing FreeMotionAnimationLoop / GenericConstraintCorrection is now required.
 - **Rule 4 (linear solver scope)** — only-ancestor solvers cause "doesn't move" because the descendant subtree gets no factorization.
 - **Rule 6 (force field mapping)** — pair-interaction forces with stale `object1`/`object2` paths silently no-op.
 - **`excessive_displacement` warning** — points at numerical blowup (dt × stiffness too large) or units mismatch making the system effectively softer than `dt` allows. Often co-occurs with Rule 9.

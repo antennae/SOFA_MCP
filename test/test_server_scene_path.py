@@ -12,6 +12,7 @@ SCENE = """import scene_common
 
 def createScene(rootNode):
     rootNode.addObject("RequiredPlugin", pluginName="Sofa.Component.StateContainer")
+    rootNode.addObject("DefaultAnimationLoop")
     rootNode.addObject("MechanicalObject", position=scene_common.POSITION)
 """
 

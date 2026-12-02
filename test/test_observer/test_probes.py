@@ -85,6 +85,12 @@ def test_perturb_and_run_applies_youngmodulus_override():
     )
     assert baseline["success"] is True
     baseline_disp = max(baseline["metrics"]["max_displacement_per_mo"].values(), default=0.0)
+    # Per-step series, same contract as diagnose_scene: one entry per step,
+    # and its max equals the scalar peak.
+    series = baseline["displacement_series"]
+    assert series and all(len(v) == 20 for v in series.values())
+    for path, values in series.items():
+        assert max(v for v in values if v is not None) == baseline["metrics"]["max_displacement_per_mo"][path]
 
     # Soften the beam — path is /root/beam/FEM (HexahedronFEMForceField named 'FEM').
         # 'FEM' is the name of HexahedronFEMForceField in archiv/cantilever_beam.py;

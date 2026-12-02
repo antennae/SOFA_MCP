@@ -33,22 +33,13 @@ The server (`sofa_mcp/server.py`) is a FastMCP app that registers ~18 tools. All
 
 ### Subprocess isolation boundary
 
-**Critical design decision**: `scene_writer.py` and `component_query.py` execute SOFA via `~/venv/bin/python` subprocess — this is intentional isolation. `stepping.py` loads scenes in-process via `importlib`, which is faster but not isolated. Do not "simplify" subprocess calls into in-process calls.
+**Critical design decision**: `scene_writer.py` and `query_sofa_component` (via `component_query.query_sofa_component_isolated` → `_query_runner.py`) execute SOFA via `~/venv/bin/python` subprocess — this is intentional isolation. `search_sofa_components` / `get_plugins_for_components` still run in-process. `stepping.py` loads scenes in-process via `importlib`, which is faster but not isolated. Do not "simplify" subprocess calls into in-process calls.
 
 ### Scene format contract
 
 Scenes passed to MCP tools must be **complete Python files** defining `createScene(rootNode)`. Validation wraps user content with SOFA imports and a `validate()` runner before spawning a subprocess.
 
-Required physics components checked during validation. The check is now **plugin-category-based**, not a hand-list of class names — the embedded plugin map (built by `plugin_cache.py`) is consulted in the validation wrapper, and any class belonging to the relevant SOFA plugin counts. This means renamed classes (e.g. `GenericConstraintSolver` → `BlockGaussSeidel/UnbuiltGaussSeidel/NNCG ConstraintSolver`) don't require code updates here.
-
-| Category | Plugin / class match |
-|---|---|
-| AnimationLoop | Plugin starts with `Sofa.Component.AnimationLoop`, plus `FreeMotionAnimationLoop` / `DefaultAnimationLoop` by name |
-| ConstraintSolver | Plugin == `Sofa.Component.Constraint.Lagrangian.Solver` or `SoftRobots.Inverse` |
-| TimeIntegration (ODE) | Plugin starts with `Sofa.Component.ODESolver.` |
-| LinearSolver | Plugin starts with `Sofa.Component.LinearSolver.` |
-
-Missing categories emit a soft `WARNING: Missing key components: ...` line — they do not fail validation by themselves. Hard failures come from `_PROMOTED_WARNING_PATTERNS` in `scene_writer.py` (constraint removed, invalid linear system, factory miss, mesh-file missing, zero-size mstate) which flip `success: false`.
+`validate_scene` returns SOFA's own `[WARNING]` / `[ERROR]` lines, deduplicated with counts, as `sofa_messages`, and its `message` says so when any exist. Any SOFA `[ERROR]` line flips `success: false`; warnings alone do not. Hard failures also come from `_PROMOTED_WARNING_PATTERNS` in `scene_writer.py` (constraint removed, invalid linear system, factory miss, mesh-file missing, zero-size mstate) which flip `success: false`.
 
 The full set of registered alternatives the agent can discover via `search_sofa_components` is documented in `skills/sofa-mcp/sofa-mcp/SKILL.md` Scene Health Rules.
 

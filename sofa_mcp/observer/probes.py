@@ -26,13 +26,19 @@ RUNNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_probe_runner
 _DEFAULT_TIMEOUT_S = 90
 
 
-def _run_subprocess(mode: str, scene_path: str, spec: Dict[str, Any], timeout_s: int) -> Dict[str, Any]:
+def _run_subprocess(
+    mode: str, scene_path: str, spec: Dict[str, Any], timeout_s: int,
+    env: Dict[str, Any] = None,
+) -> Dict[str, Any]:
     """Dispatch the runner subprocess and return its parsed JSON payload
     (or a failure-shape dict on timeout / no-payload / decode error).
 
     The captured stdout+stderr is returned in a separate `_logs_raw` key
-    so callers can apply `compact_log` per-probe.
+    so callers can apply `compact_log` per-probe. `env` overrides are merged
+    over the server environment (same semantics as diagnose_scene).
     """
+    from sofa_mcp.observer.diagnostics import _merge_env
+
     if timeout_s is None or timeout_s <= 0:
         raise ValueError(f"timeout_s must be > 0; got {timeout_s!r}")
     with tempfile.NamedTemporaryFile(suffix=".json", mode="w", delete=False, encoding="utf-8") as spec_tmp:
@@ -50,6 +56,7 @@ def _run_subprocess(mode: str, scene_path: str, spec: Dict[str, Any], timeout_s:
                 encoding="utf-8",
                 errors="replace",
                 timeout=timeout_s,
+                env=_merge_env(env),
             )
         except subprocess.TimeoutExpired as exc:
             captured = ""
@@ -156,6 +163,7 @@ def perturb_and_run(
     dt: float = 0.01,
     verbose: bool = False,
     timeout_s: int = _DEFAULT_TIMEOUT_S,
+    env: Dict[str, Any] = None,
 ) -> Dict[str, Any]:
     """Apply Data-field overrides specified by `parameter_changes`
     (`{"/path": {"field": value, ...}, ...}`) before init, animate for
@@ -168,10 +176,14 @@ def perturb_and_run(
         multiple objects on the node share a field name; prefer object
         paths when in doubt.
 
+    `env` overrides are merged over the server environment for the runner
+    subprocess, e.g. to point a scene's output directory elsewhere.
+
     Returns:
         {success, parameter_changes_applied, parameter_changes_failed,
          metrics: {nan_first_step, max_displacement_per_mo,
-                   max_force_per_mo}, logs, log_lines_dropped?, error?}
+                   max_force_per_mo}, displacement_series, logs,
+         log_lines_dropped?, error?}
     """
     path = pathlib.Path(scene_path).expanduser()
     if not path.exists() or not path.is_file():
@@ -181,6 +193,7 @@ def perturb_and_run(
             "parameter_changes_applied": [],
             "parameter_changes_failed": [],
             "metrics": {"nan_first_step": None, "max_displacement_per_mo": {}, "max_force_per_mo": {}},
+            "displacement_series": {},
             "logs": "",
         }
 
@@ -189,7 +202,7 @@ def perturb_and_run(
         "steps": int(steps),
         "dt": float(dt),
     }
-    payload = _run_subprocess("perturb", str(path), spec, timeout_s)
+    payload = _run_subprocess("perturb", str(path), spec, timeout_s, env=env)
 
     logs_raw = payload.pop("_logs_raw", "") or ""
     if verbose:
@@ -207,6 +220,7 @@ def perturb_and_run(
             "max_displacement_per_mo": {},
             "max_force_per_mo": {},
         },
+        "displacement_series": payload.get("displacement_series") or {},
         "logs": logs,
     }
     if dropped:

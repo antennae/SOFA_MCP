@@ -14,6 +14,7 @@ from sofa_mcp.architect.scene_writer import (
 MINIMAL_SCENE = """
 def createScene(rootNode):
     rootNode.addObject("RequiredPlugin", pluginName="Sofa.Component.StateContainer")
+    rootNode.addObject("DefaultAnimationLoop")
     rootNode.addObject("MechanicalObject", position=[0, 0, 0])
 """
 
@@ -54,7 +55,7 @@ class TestSceneWriter(unittest.TestCase):
         self.assertGreaterEqual(result.get("mechanical_object_count", 0), 1)
 
         rule_slugs = {c.get("rule") for c in result.get("checks", [])}
-        # Each Health Rule emits one entry per scene (with severity ok / warning / error).
+        # Each Health Rule emits one entry per scene (severity ok / info / note).
         for slug in (
             "rule_1_plugins",
             "rule_2_animation_loop",
@@ -62,7 +63,6 @@ class TestSceneWriter(unittest.TestCase):
             "rule_4_linear_solver",
             "rule_5_constraint_handling",
             "rule_6_forcefield_mapping",
-            "rule_7_topology",
             "rule_8_collision_pipeline",
             "rule_9_units",
         ):
@@ -96,6 +96,7 @@ class TestSceneWriter(unittest.TestCase):
 def createScene(rootNode):
     """Soft trunk scene — uses cable actuators."""
     rootNode.addObject("RequiredPlugin", pluginName="Sofa.Component.StateContainer")
+    rootNode.addObject("DefaultAnimationLoop")
     rootNode.addObject("MechanicalObject", position=[0, 0, 0])
 '''
         output_file = "utf8_scene.py"
@@ -225,6 +226,7 @@ def createScene(rootNode):
     if not os.path.exists(marker):
         raise RuntimeError(f"marker not found relative to __file__={__file__}")
     rootNode.addObject("RequiredPlugin", pluginName="Sofa.Component.StateContainer")
+    rootNode.addObject("DefaultAnimationLoop")
     rootNode.addObject("MechanicalObject", position=[0, 0, 0])
 """
             result = validate_scene(script, output_filename=output_file)

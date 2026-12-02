@@ -46,6 +46,43 @@ def _scan_init_warnings(text: str) -> List[Dict[str, str]]:
     return hits
 
 
+_SOFA_MSG_RE = re.compile(r"^\[(WARNING|ERROR)\]\s*(.*)$")
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+# Dedupe key: "[Class(instanceName)]" -> "[Class]", quoted names and paths
+# -> '_', pointer addresses and digit runs -> "#", so the same message from
+# many instances, nodes or indices collapses into one entry.
+_SOFA_SOURCE_NAME_RE = re.compile(r"^\[([A-Za-z0-9_:<>, ]+)\([^)]*\)\]")
+_QUOTED_RE = re.compile(r"'[^']*'")
+_HEX_RE = re.compile(r"0x[0-9a-fA-F]+")
+_DIGITS_RE = re.compile(r"\d+")
+
+
+def _collect_sofa_messages(text: str) -> List[Dict[str, Any]]:
+    """Return SOFA's own [WARNING] / [ERROR] lines, deduplicated with counts.
+
+    Each entry: {level, line, count}. `line` is the first occurrence verbatim;
+    `count` is how many lines collapsed into it (same level and message once
+    instance names, quoted names, addresses and digit runs are ignored).
+    Order is first-seen."""
+    if not text:
+        return []
+    entries: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    for raw_line in text.splitlines():
+        line = _ANSI_RE.sub("", raw_line).strip()
+        m = _SOFA_MSG_RE.match(line)
+        if not m:
+            continue
+        level, rest = m.group(1), m.group(2)
+        key_text = _SOFA_SOURCE_NAME_RE.sub(r"[\1]", rest)
+        key_text = _DIGITS_RE.sub("#", _HEX_RE.sub("#", _QUOTED_RE.sub("'_'", key_text)))
+        key = (level, key_text)
+        if key in entries:
+            entries[key]["count"] += 1
+        else:
+            entries[key] = {"level": level, "line": line, "count": 1}
+    return list(entries.values())
+
+
 def _strip_success_sentinel(stdout: str) -> str:
     """Drop the validation-wrapper SUCCESS line from stdout before exposing
     it to the caller. Mirrors `summarize_scene`'s SCENE_SUMMARY_JSON pattern:
@@ -83,72 +120,11 @@ def _build_wrapper_preamble(script_content: str, *, extra_imports: str = "") -> 
     return "\n".join(lines)
 
 
-def _build_validation_wrapper(create_scene_function: str, *, plugin_map: Dict[str, str]) -> str:
+def _build_validation_wrapper(create_scene_function: str) -> str:
     preamble = _build_wrapper_preamble(create_scene_function)
-    plugin_literal = json.dumps(plugin_map, separators=(",", ":"))
     return (
         preamble
-        + f"""
-PLUGIN_FOR_CLASS = {plugin_literal}
-
-def _iter_nodes(node):
-    yield node
-    for child in getattr(node, 'children', []):
-        yield from _iter_nodes(child)
-
-def _safe_class_name(obj):
-    try:
-        return obj.getClassName() if hasattr(obj, 'getClassName') else ''
-    except Exception:
-        return ''
-
-def _node_has_class(node, class_name):
-    for obj in getattr(node, 'objects', []):
-        if _safe_class_name(obj) == class_name:
-            return True
-    return False
-
-def _tree_has_class(node, class_name):
-    return any(_node_has_class(n, class_name) for n in _iter_nodes(node))
-
-def _tree_has_plugin_matching(node, predicate):
-    # predicate: str -> bool, applied to the plugin path for each object's class.
-    for n in _iter_nodes(node):
-        for obj in getattr(n, 'objects', []):
-            plugin = PLUGIN_FOR_CLASS.get(_safe_class_name(obj), '')
-            if plugin and predicate(plugin):
-                return True
-    return False
-
-def _assert_required_components(root):
-    # Detect by plugin category (the source of truth from SOFA's own grouping)
-    # rather than hand-listing class names. Class renames between SOFA versions
-    # then don't need code updates here.
-    checks = {{
-        "AnimationLoop": _tree_has_plugin_matching(
-            root, lambda p: p.startswith("Sofa.Component.AnimationLoop")
-        ) or _tree_has_class(root, "FreeMotionAnimationLoop")
-          or _tree_has_class(root, "DefaultAnimationLoop"),
-        "ConstraintSolver": _tree_has_plugin_matching(
-            root, lambda p: p == "Sofa.Component.Constraint.Lagrangian.Solver"
-                            or p == "SoftRobots.Inverse"
-        ),
-        "TimeIntegration": _tree_has_plugin_matching(
-            root, lambda p: p.startswith("Sofa.Component.ODESolver.")
-        ),
-        "LinearSolver": _tree_has_plugin_matching(
-            root, lambda p: p.startswith("Sofa.Component.LinearSolver.")
-        ),
-    }}
-
-    missing = [k for k, v in checks.items() if not v]
-    if missing:
-        # Soft warning only — the validator still proceeds. If init then fails,
-        # the actual error path takes over. Promoted init-warning patterns
-        # (constraint removed, invalid linear system, etc.) are handled
-        # separately by _scan_init_warnings() in the parent process.
-        print(f"WARNING: Missing key components: {{', '.join(missing)}}")
-
+        + """
 def validate():
     root = Sofa.Core.Node("root")
     try:
@@ -157,7 +133,6 @@ def validate():
             sys.exit(1)
 
         createScene(root)
-        _assert_required_components(root)
         Sofa.Simulation.init(root)
         Sofa.Simulation.animate(root, 0.01)
         print("SUCCESS: Scene initialized and animated 1 step.")
@@ -239,8 +214,7 @@ def validate_scene(
 
     python_path = os.path.expanduser("~/venv/bin/python")
     create_scene_function = _build_scene_source(script_content)
-    plugin_map = _load_plugin_map_for_wrapper()
-    validation_wrapper = _build_validation_wrapper(create_scene_function, plugin_map=plugin_map)
+    validation_wrapper = _build_validation_wrapper(create_scene_function)
 
     cwd: Optional[str] = None
     tmp_path: str
@@ -272,17 +246,37 @@ def validate_scene(
         # Scan both streams — SOFA's [WARNING] lines can arrive on either,
         # depending on build / log routing.
         init_warnings = _scan_init_warnings(stdout_raw + "\n" + stderr_raw)
+        sofa_messages = _collect_sofa_messages(stdout_raw + "\n" + stderr_raw)
 
         if result.returncode == 0:
             stdout = _strip_success_sentinel(stdout_raw)
             promoted = bool(init_warnings)
-            response: Dict[str, Any] = {
-                "success": not promoted,
-                "message": (
+            n_err = sum(1 for m in sofa_messages if m["level"] == "ERROR")
+            n_warn = len(sofa_messages) - n_err
+            if promoted:
+                message = (
                     "Scene initialized but a structural warning was promoted to failure. "
                     "See `init_warnings` for the matched lines."
-                    if promoted else "Scene validated."
-                ),
+                )
+            elif n_err:
+                # Any SOFA [ERROR] fails validation; warnings alone do not,
+                # because working scenes print some (e.g. "Required data ...
+                # has not been set. Falling back to default").
+                message = (
+                    f"Scene initialized and stepped, but SOFA printed {n_err} distinct error(s) "
+                    f"and {n_warn} distinct warning(s). See `sofa_messages`."
+                )
+            elif sofa_messages:
+                message = (
+                    f"Scene initialized and stepped, but SOFA printed {n_warn} distinct "
+                    f"warning(s). Read `sofa_messages` before trusting the scene."
+                )
+            else:
+                message = "Scene validated."
+            response: Dict[str, Any] = {
+                "success": not promoted and not n_err,
+                "message": message,
+                "sofa_messages": sofa_messages,
                 "stdout": stdout,
             }
             if init_warnings:
@@ -300,6 +294,7 @@ def validate_scene(
             "success": False,
             "message": "Validation failed. Please correct the script based on the error.",
             "error": error_field,
+            "sofa_messages": sofa_messages,
             "stdout": stdout_field,
         }
         if init_warnings:
@@ -466,6 +461,7 @@ def write_and_test_scene(script_content: str, output_filename: str) -> Dict[str,
             "success": False,
             "error": validation.get("error"),
             "message": validation.get("message", "Validation failed."),
+            "sofa_messages": validation.get("sofa_messages", []),
             "stdout": validation.get("stdout", ""),
         }
         if validation.get("init_warnings"):
@@ -473,10 +469,15 @@ def write_and_test_scene(script_content: str, output_filename: str) -> Dict[str,
         return failure
 
     written = write_scene(script_content, output_filename)
+    sofa_messages = validation.get("sofa_messages", [])
     result: Dict[str, Any] = {
         "success": True,
-        "message": "Scene validated and saved.",
+        "message": (
+            "Scene saved. " + validation["message"] if sofa_messages
+            else "Scene validated and saved."
+        ),
         "path": written.get("path"),
+        "sofa_messages": sofa_messages,
         "stdout": validation.get("stdout", ""),
     }
     if validation.get("init_warnings"):

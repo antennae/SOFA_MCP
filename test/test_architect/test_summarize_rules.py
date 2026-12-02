@@ -76,7 +76,7 @@ def createScene(rootNode):
 '''
     checks = _checks(_summarize(script))
     assert _has(checks, "rule_1_plugins", "ok")
-    assert not _has(checks, "rule_1_plugins", "error")
+    assert not _has(checks, "rule_1_plugins", "note")
 
 
 def test_rule_1_trigger_missing_plugin():
@@ -101,7 +101,7 @@ def createScene(rootNode):
     body.addObject("GenericConstraintCorrection")
 '''
     checks = _checks(_summarize(script))
-    assert _has(checks, "rule_1_plugins", "error")
+    assert _has(checks, "rule_1_plugins", "note")
 
 
 # =============================================================================
@@ -140,8 +140,7 @@ def createScene(rootNode):
     body.addObject("UniformMass", totalMass=1.0)
 '''
     checks = _checks(_summarize(script))
-    # Either "warning" (no loop) or "error" (FreeMotion needed but Default present) is acceptable.
-    assert _has(checks, "rule_2_animation_loop", "warning") or _has(checks, "rule_2_animation_loop", "error")
+    assert _has(checks, "rule_2_animation_loop", "note")
 
 
 # =============================================================================
@@ -177,7 +176,7 @@ def createScene(rootNode):
     body.addObject("UniformMass", totalMass=1.0)
 '''
     checks = _checks(_summarize(script))
-    assert _has(checks, "rule_3_time_integration", "error")
+    assert _has(checks, "rule_3_time_integration", "note")
 
 
 # =============================================================================
@@ -215,7 +214,7 @@ def createScene(rootNode):
     body.addObject("UniformMass", totalMass=1.0)
 '''
     checks = _checks(_summarize(script))
-    assert _has(checks, "rule_4_linear_solver", "error")
+    assert _has(checks, "rule_4_linear_solver", "note")
 
 
 # =============================================================================
@@ -255,7 +254,7 @@ def createScene(rootNode):
     body.addObject("UniformMass", totalMass=1.0)
 '''
     checks = _checks(_summarize(script))
-    assert _has_with_subject(checks, "rule_5_constraint_handling", "error", "/root/body")
+    assert _has_with_subject(checks, "rule_5_constraint_handling", "note", "/root/body")
 
 
 def test_rule_5_edge_inverse_class_without_qp():
@@ -277,7 +276,7 @@ def createScene(rootNode):
     body.addObject("PositionEffector", indices=[0], effectorGoal=[1, 0, 0])
 '''
     checks = _checks(_summarize(script))
-    inverse_msgs = [c for c in checks if c["rule"] == "rule_5_constraint_handling" and c["severity"] == "error"
+    inverse_msgs = [c for c in checks if c["rule"] == "rule_5_constraint_handling" and c["severity"] == "note"
                     and "QPInverseProblemSolver" in c["message"]]
     assert inverse_msgs, f"expected an inverse-plugin error; got {checks}"
 
@@ -338,7 +337,7 @@ def createScene(rootNode):
         spring=[[0, 0, 100, 0.1, 1.0]])
 '''
     checks = _checks(_summarize(script))
-    rule_6_errors = [c for c in checks if c["rule"] == "rule_6_forcefield_mapping" and c["severity"] == "error"]
+    rule_6_errors = [c for c in checks if c["rule"] == "rule_6_forcefield_mapping" and c["severity"] == "note"]
     assert not rule_6_errors, f"Pair-interaction FF false-positive: {rule_6_errors}"
 
 
@@ -365,7 +364,7 @@ def createScene(rootNode):
     fixed.addObject("RestShapeSpringsForceField", points=[0,1,2], stiffness=1e12)
 '''
     checks = _checks(_summarize(script))
-    rule_6_errors = [c for c in checks if c["rule"] == "rule_6_forcefield_mapping" and c["severity"] == "error"]
+    rule_6_errors = [c for c in checks if c["rule"] == "rule_6_forcefield_mapping" and c["severity"] == "note"]
     assert not rule_6_errors, f"Ancestor-walk false-positive: {rule_6_errors}"
 
 
@@ -412,7 +411,7 @@ def createScene(rootNode):
         c.addObject("BarycentricMapping")
 '''
     checks = _checks(_summarize(script))
-    rule_6_errors = [c for c in checks if c["rule"] == "rule_6_forcefield_mapping" and c["severity"] == "error"]
+    rule_6_errors = [c for c in checks if c["rule"] == "rule_6_forcefield_mapping" and c["severity"] == "note"]
     assert not rule_6_errors, f"Leaf-child ancestor-walk false-positive: {rule_6_errors}"
 
 
@@ -444,150 +443,8 @@ def createScene(rootNode):
                       mstate="@/holder/mo", points=[0,1,2], stiffness=1e12)
 '''
     checks = _checks(_summarize(script))
-    rule_6_errors = [c for c in checks if c["rule"] == "rule_6_forcefield_mapping" and c["severity"] == "error"]
+    rule_6_errors = [c for c in checks if c["rule"] == "rule_6_forcefield_mapping" and c["severity"] == "note"]
     assert not rule_6_errors, f"Explicit-mstate false-positive: {rule_6_errors}"
-
-
-# =============================================================================
-# Rule 7 — Topology
-# =============================================================================
-
-
-def test_rule_7_happy_tetra_ff_with_volumetric_topo():
-    plugins = list(P_BASE) + ["Sofa.Component.Topology.Container.Dynamic"]
-    script = f'''
-def createScene(rootNode):
-    rootNode.gravity = [0, -9.81, 0]
-    {_plugins_block(plugins)}
-    rootNode.addObject("DefaultAnimationLoop")
-    body = rootNode.addChild("body")
-    body.addObject("EulerImplicitSolver")
-    body.addObject("SparseLDLSolver", template="CompressedRowSparseMatrixMat3x3d")
-    body.addObject("TetrahedronSetTopologyContainer",
-        position=[[0,0,0],[1,0,0],[0,1,0],[0,0,1]], tetrahedra=[[0,1,2,3]])
-    body.addObject("MechanicalObject", template="Vec3d")
-    body.addObject("UniformMass", totalMass=1.0)
-    body.addObject("TetrahedronFEMForceField", youngModulus=1000, poissonRatio=0.3)
-'''
-    checks = _checks(_summarize(script))
-    assert _has(checks, "rule_7_topology", "ok")
-
-
-def test_rule_7_trigger_tetra_ff_with_surface_topo():
-    plugins = list(P_BASE) + ["Sofa.Component.Topology.Container.Dynamic"]
-    script = f'''
-def createScene(rootNode):
-    rootNode.gravity = [0, -9.81, 0]
-    {_plugins_block(plugins)}
-    rootNode.addObject("DefaultAnimationLoop")
-    body = rootNode.addChild("body")
-    body.addObject("EulerImplicitSolver")
-    body.addObject("SparseLDLSolver", template="CompressedRowSparseMatrixMat3x3d")
-    body.addObject("TriangleSetTopologyContainer",
-        position=[[0,0,0],[1,0,0],[0,1,0]], triangles=[[0,1,2]])
-    body.addObject("MechanicalObject", template="Vec3d")
-    body.addObject("UniformMass", totalMass=1.0)
-    body.addObject("TetrahedronFEMForceField", youngModulus=1000, poissonRatio=0.3)
-'''
-    checks = _checks(_summarize(script))
-    assert _has(checks, "rule_7_topology", "error")
-
-
-def test_rule_7_edge_barycentric_with_shell_fem_parent():
-    """Targeted edge: BarycentricMapping with TriangularFEMForceField parent should NOT trigger (shell exemption)."""
-    plugins = list(P_BASE) + ["Sofa.GL.Component.Rendering3D"]
-    script = f'''
-def createScene(rootNode):
-    rootNode.gravity = [0, -9.81, 0]
-    {_plugins_block(plugins)}
-    rootNode.addObject("DefaultAnimationLoop")
-    body = rootNode.addChild("body")
-    body.addObject("EulerImplicitSolver")
-    body.addObject("SparseLDLSolver", template="CompressedRowSparseMatrixMat3x3d")
-    body.addObject("TriangleSetTopologyContainer",
-        position=[[0,0,0],[1,0,0],[0,1,0]], triangles=[[0,1,2]])
-    body.addObject("MechanicalObject", template="Vec3d")
-    body.addObject("UniformMass", totalMass=1.0)
-    body.addObject("TriangularFEMForceField", youngModulus=1000, poissonRatio=0.3)
-    visual = body.addChild("visual")
-    visual.addObject("OglModel")
-    visual.addObject("BarycentricMapping")
-'''
-    checks = _checks(_summarize(script))
-    # Rule 7 should NOT emit error on the BarycentricMapping under shell FEM.
-    rule_7_errors = [c for c in checks if c["rule"] == "rule_7_topology" and c["severity"] == "error"]
-    assert not rule_7_errors, f"Shell-FEM exemption failed: {rule_7_errors}"
-
-
-def test_rule_7_meshtopology_src_link_to_vtk_loader_is_volumetric():
-    """Regression: MeshTopology(src='@loader') with a sibling MeshVTKLoader
-    pointing at a .vtk file should NOT trigger rule 7. The previous check
-    only looked at MeshTopology.filename and missed the src-link pattern."""
-    plugins = list(P_BASE) + [
-        "Sofa.Component.IO.Mesh",                       # MeshVTKLoader
-        "Sofa.Component.Topology.Container.Constant",   # MeshTopology
-    ]
-    vtk_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "meshes", "prostate.vtk"))
-    assert os.path.exists(vtk_path), "test depends on meshes/prostate.vtk fixture"
-    script = f'''
-def createScene(rootNode):
-    rootNode.gravity = [0, -9.81, 0]
-    {_plugins_block(plugins)}
-    rootNode.addObject("DefaultAnimationLoop")
-    body = rootNode.addChild("body")
-    body.addObject("EulerImplicitSolver")
-    body.addObject("SparseLDLSolver", template="CompressedRowSparseMatrixMat3x3d")
-    body.addObject("MeshVTKLoader", name="loader", filename={vtk_path!r})
-    body.addObject("MeshTopology", src="@loader")
-    body.addObject("MechanicalObject", template="Vec3d")
-    body.addObject("UniformMass", totalMass=1.0)
-    body.addObject("TetrahedronFEMForceField", youngModulus=1000, poissonRatio=0.3)
-'''
-    checks = _checks(_summarize(script))
-    rule_7_errors = [c for c in checks if c["rule"] == "rule_7_topology" and c["severity"] == "error"]
-    assert not rule_7_errors, (
-        f"MeshTopology(src='@loader') from .vtk should be detected as volumetric; "
-        f"got {rule_7_errors}"
-    )
-
-
-def test_rule_7_barycentric_in_subnode_whose_parent_uses_vtk_loader():
-    """Regression: BarycentricMapping in a child of a node whose volumetric
-    topology comes via MeshTopology(src='@loader') should NOT trigger
-    rule 7B. The rule already walks up to the parent; the bug was that
-    _node_is_volumetric returned False on the loader-fed parent (same
-    root cause as test_rule_7_meshtopology_src_link_to_vtk_loader_is_volumetric)."""
-    plugins = list(P_BASE) + [
-        "Sofa.Component.IO.Mesh",
-        "Sofa.Component.Topology.Container.Constant",
-        "Sofa.Component.Mapping.Linear",   # BarycentricMapping
-        "Sofa.GL.Component.Rendering3D",   # OglModel
-    ]
-    vtk_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "meshes", "prostate.vtk"))
-    assert os.path.exists(vtk_path), "test depends on meshes/prostate.vtk fixture"
-    script = f'''
-def createScene(rootNode):
-    rootNode.gravity = [0, -9.81, 0]
-    {_plugins_block(plugins)}
-    rootNode.addObject("DefaultAnimationLoop")
-    body = rootNode.addChild("body")
-    body.addObject("EulerImplicitSolver")
-    body.addObject("SparseLDLSolver", template="CompressedRowSparseMatrixMat3x3d")
-    body.addObject("MeshVTKLoader", name="loader", filename={vtk_path!r})
-    body.addObject("MeshTopology", src="@loader")
-    body.addObject("MechanicalObject", template="Vec3d")
-    body.addObject("UniformMass", totalMass=1.0)
-    body.addObject("TetrahedronFEMForceField", youngModulus=1000, poissonRatio=0.3)
-    cable = body.addChild("cable")
-    cable.addObject("MechanicalObject", template="Vec3d", position=[[0,0,0]])
-    cable.addObject("BarycentricMapping")
-'''
-    checks = _checks(_summarize(script))
-    rule_7_errors = [c for c in checks if c["rule"] == "rule_7_topology" and c["severity"] == "error"]
-    assert not rule_7_errors, (
-        f"BarycentricMapping with loader-fed volumetric parent should not trigger rule 7; "
-        f"got {rule_7_errors}"
-    )
 
 
 # =============================================================================
@@ -638,7 +495,7 @@ def createScene(rootNode):
     body.addObject("PointCollisionModel")
 '''
     checks = _checks(_summarize(script))
-    assert _has(checks, "rule_8_collision_pipeline", "error")
+    assert _has(checks, "rule_8_collision_pipeline", "note")
 
 
 # =============================================================================
@@ -681,7 +538,7 @@ def createScene(rootNode):
     body.addObject("HexahedronFEMForceField", youngModulus=10, poissonRatio=0.3)
 '''
     checks = _checks(_summarize(script))
-    assert _has(checks, "rule_9_units", "warning")
+    assert _has(checks, "rule_9_units", "note")
 
 
 def test_rule_9_edge_gravity_typo():
@@ -698,7 +555,7 @@ def createScene(rootNode):
     body.addObject("UniformMass", totalMass=1.0)
 '''
     checks = _checks(_summarize(script))
-    assert _has(checks, "rule_9_units", "error")
+    assert _has(checks, "rule_9_units", "note")
     typo = [c for c in checks if c["rule"] == "rule_9_units" and "typo" in c["message"]]
     assert typo
 
@@ -729,7 +586,7 @@ def createScene(rootNode):
 
 
 # =============================================================================
-# Upstream SOFA smoke tests — assert no error-severity check fires.
+# Upstream SOFA smoke tests — assert no structural note fires.
 # Skipped if the upstream tree isn't present (e.g., portable environments).
 # =============================================================================
 
@@ -747,11 +604,11 @@ _UPSTREAM_LIVER = "/home/sizhe/workspace/sofa/src/applications/plugins/SofaPytho
 @pytest.mark.skipif(not os.path.exists(_UPSTREAM_LIVER), reason="upstream liver.py not available")
 def test_upstream_smoke_liver():
     """liver.py — full real-world scene: DefaultAnimationLoop, collision pipeline, Tetra FEM,
-    BarycentricMapping. None of our 9 rules should fire `error` severity."""
+    BarycentricMapping. None of the rules should emit a `note`."""
     with open(_UPSTREAM_LIVER) as f:
         content = _strip_main_block(f.read())
     result = _summarize(content)
-    errors = [c for c in result["checks"] if c["severity"] == "error"]
+    errors = [c for c in result["checks"] if c["severity"] == "note"]
     assert not errors, "Upstream liver.py false-positives:\n" + "\n".join(
         f"  [{c['rule']}] {c['subject']}: {c['message']}" for c in errors
     )
@@ -767,7 +624,10 @@ def test_upstream_smoke_empty_forcefield():
     with open(_UPSTREAM_EMPTY_FF) as f:
         content = _strip_main_block(f.read())
     result = _summarize(content)
-    errors = [c for c in result["checks"] if c["severity"] == "error"]
+    # EmptyForceField is a Python class defined in the scene; rule 1 cannot
+    # attribute it to a plugin and says so. That note is expected here.
+    errors = [c for c in result["checks"] if c["severity"] == "note"
+              and "not in the plugin cache" not in c["message"]]
     assert not errors, "Upstream emptyForceField.py false-positives:\n" + "\n".join(
         f"  [{c['rule']}] {c['subject']}: {c['message']}" for c in errors
     )

@@ -326,8 +326,10 @@ def query_sofa_component(
     `introspection: "metadata_only"` and `data_fields: null` — not a misleading
     "not found" error. Set `include_universal=True` to keep the 6 universal
     BaseObject Data fields (name, printLog, tags, bbox, componentState, listening).
+    Runs in a subprocess with a 60 s timeout; a class that crashes or hangs SOFA
+    on construction returns `success: false` saying which.
     """
-    return component_query.query_sofa_component(
+    return component_query.query_sofa_component_isolated(
         component_name,
         template=template,
         context_components=context_components,
@@ -367,7 +369,7 @@ async def diagnose_scene(
     timeout_s: int = 90,
     progress: Progress = Progress(),
 ) -> dict:
-    """Runs a sanity report for a SOFA scene: structural anomalies (Health Rules) plus per-step metrics (max displacement, max force, NaN-first-step) on every unmapped MechanicalObject. `complaint` is accepted for forward-compat and currently unused.
+    """Runs a sanity report for a SOFA scene: runtime `anomalies` (divergence, excessive displacement, solver iteration cap, QP infeasible) and `structural_notes` (Health-Rule heuristics, severity `note`; they can be wrong) plus per-step metrics (max displacement, max force, NaN-first-step) on every unmapped MechanicalObject. `complaint` is accepted for forward-compat and currently unused.
 
     `env` (optional) is a dict of environment-variable overrides merged over the server's environment for the scene subprocesses — use it to diagnose a scene variant chosen by an env var (e.g. `{"TRUNK_HYPER_MATERIAL": "MooneyRivlin"}`) without editing the scene file.
 
@@ -424,11 +426,14 @@ async def perturb_and_run(
     dt: float = 0.01,
     verbose: bool = False,
     timeout_s: int = 90,
+    env: dict = None,
     progress: Progress = Progress(),
 ) -> dict:
-    """Apply Data-field overrides (e.g. `{"/root/leg/ff": {"youngModulus": 1000}}`) before init, animate, return per-MO metrics. Use to test a hypothesis: "is the deformation small because the material is too stiff?" → halve youngModulus, re-run, see if displacement scales as expected.
+    """Apply Data-field overrides (e.g. `{"/root/leg/ff": {"youngModulus": 1000}}`) before init, animate, return per-MO metrics and `displacement_series` (per-step max displacement per MO, `null` where it went non-finite; same as diagnose_scene). Use to test a hypothesis: "is the deformation small because the material is too stiff?" → halve youngModulus, re-run, see if displacement scales as expected.
 
     Path can be an object path like `/root/beam/FEM` (single object) or a node path like `/root/beam` (fans out to every object on the node that exposes the field — prefer object paths when ambiguous).
+
+    `env` (optional) is a dict of environment-variable overrides merged over the server's environment for the scene subprocess, as in diagnose_scene.
 
     Logs are compacted by default; pass `verbose=True` for the full stream. `dt` overrides the scene's `root.dt` for the stepping loop; `timeout_s` (default 90) is the subprocess wall-clock budget.
     """
@@ -442,6 +447,7 @@ async def perturb_and_run(
             dt=dt,
             verbose=verbose,
             timeout_s=timeout_s,
+            env=env,
         )
     await progress.set_message("perturb_and_run: done")
     return result

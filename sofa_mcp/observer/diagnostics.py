@@ -1,15 +1,15 @@
 """Parent-side orchestrator for `diagnose_scene`.
 
 Two-subprocess architecture (Step 2):
-  1. `summarize_scene(content)` — 30s budget; produces structural anomalies
-     (the `checks` list from the existing 9 Health Rules) without running init.
+  1. `summarize_scene(content)` — 30s budget; produces `structural_notes`
+     (the `checks` list from the Health Rules) without running init.
   2. `_diagnose_runner.py <scene_path> <steps> <dt> <output_json>` — `timeout_s` budget (default 90s);
      loads the scene, runs SOFA init + animate, writes per-step metrics to a
      tempfile passed on argv.
 
-The two subprocess outputs are merged here. `anomalies` always come from the
-summarize pass — keeping rule logic single-sourced in
-`_summary_runtime_template.py`.
+The two subprocess outputs are merged here. `structural_notes` come from the
+summarize pass (rule logic single-sourced in `_summary_runtime_template.py`);
+`anomalies` holds only the runner's runtime and smell-test findings.
 
 Encoding: every `subprocess.run` here passes `encoding="utf-8", errors="replace"`.
 The locale-default fallback is ASCII in the FastMCP server process, and SOFA's
@@ -352,6 +352,7 @@ def diagnose_scene(
             "error": f"Scene file not found: {scene_path}",
             "message": "diagnose_scene requires a path to an existing scene file.",
             "anomalies": [],
+            "structural_notes": [],
             "metrics": _empty_metrics(),
             "init_stdout_findings": [],
             "solver_logs": "",
@@ -367,6 +368,7 @@ def diagnose_scene(
             "error": f"Could not read scene file: {exc}",
             "message": "diagnose_scene failed to read the scene file.",
             "anomalies": [],
+            "structural_notes": [],
             "metrics": _empty_metrics(),
             "init_stdout_findings": [],
             "solver_logs": "",
@@ -377,7 +379,9 @@ def diagnose_scene(
     merged_env = _merge_env(env)
 
     summary_part = _summarize_anomalies(content, env=env, scene_dir=str(path.parent))
-    anomalies = summary_part["anomalies"]
+    # Health-Rule output is kept apart from runtime anomalies: the structural
+    # rules are heuristics over the graph and are reported as notes only.
+    structural_notes = summary_part["anomalies"]
 
     # Tempfile created with delete=False so the runner subprocess can write to it
     # while we hold no handle. We remove it in `finally` regardless of outcome.
@@ -406,7 +410,8 @@ def diagnose_scene(
                 "success": False,
                 "error": "Timeout",
                 "message": f"diagnose_scene runner exceeded {timeout_s}s (raise `timeout_s` for long runs).",
-                "anomalies": anomalies,
+                "anomalies": [],
+                "structural_notes": structural_notes,
                 "metrics": _empty_metrics(),
                 "init_stdout_findings": [],
                 "solver_logs": final_logs,
@@ -437,7 +442,8 @@ def diagnose_scene(
                 "success": False,
                 "error": f"runner produced no payload (returncode={result.returncode}{f'; read_err={read_err}' if read_err else ''})",
                 "message": "diagnose_scene runner did not write a JSON payload.",
-                "anomalies": anomalies + _check_qp_infeasible_in_log(solver_logs),
+                "anomalies": _check_qp_infeasible_in_log(solver_logs),
+                "structural_notes": structural_notes,
                 "metrics": _empty_metrics(),
                 "init_stdout_findings": [],
                 "solver_logs": final_logs,
@@ -475,7 +481,8 @@ def diagnose_scene(
                 "error": payload.get("error") or "runner reported failure",
                 "message": "diagnose_scene runner reported a failure during init or animate.",
                 "traceback": payload.get("traceback"),
-                "anomalies": anomalies + smell_anomalies,
+                "anomalies": smell_anomalies,
+                "structural_notes": structural_notes,
                 "metrics": runner_metrics,
                 "init_stdout_findings": payload.get("init_stdout_findings") or [],
                 "solver_logs": final_logs,
@@ -495,7 +502,8 @@ def diagnose_scene(
         merged = {
             "success": True,
             "metrics": runner_metrics,
-            "anomalies": anomalies + smell_anomalies,
+            "anomalies": smell_anomalies,
+            "structural_notes": structural_notes,
             "init_stdout_findings": payload.get("init_stdout_findings") or [],
             "solver_logs": final_logs,
             "scene_summary": payload.get("scene_summary") or _empty_scene_summary(),

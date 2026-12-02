@@ -113,7 +113,6 @@ _PRINTLOG_PLUGIN_PREFIXES = (
     "Sofa.Component.Constraint.Lagrangian.Solver",
     "Sofa.Component.Constraint.Lagrangian.Correction",
     "Sofa.Component.AnimationLoop",
-    "Sofa.Component.ODESolver.",
 )
 
 _PRINTLOG_NAME_SUFFIXES = (
@@ -144,8 +143,13 @@ def _is_ode_solver_class(cls):
 
 
 def _activate_printlog(root):
-    """Toggle printLog=True on every constraint/ODE solver, animation loop,
-    and constraint correction in the tree. Returns list of activated paths.
+    """Toggle printLog=True on every constraint solver, animation loop, and
+    constraint correction in the tree. Returns list of activated paths.
+
+    ODE solvers are deliberately not targets: their printLog dumps whole
+    force vectors every step (the bulk of the response) and the extra
+    evaluation it triggers can change a trajectory. Use enable_logs_and_run
+    to see an ODE solver's log.
 
     Each toggle is independently wrapped in try/except — components without
     a `printLog` Data field (rare but possible) must not abort the walk.

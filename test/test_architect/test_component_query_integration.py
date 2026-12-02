@@ -55,16 +55,35 @@ class TestQueryBehavior(unittest.TestCase):
         r = query_sofa_component("MechanicalObject", include_universal=True)
         self.assertIn("printLog", r["data_fields"])
 
-    def test_registered_but_not_instantiable_fallback(self):
-        # BarycentricMapping requires a parent + child mechanical state pair the
-        # scaffold does not provide, so it cannot be instantiated during introspection.
+    def test_mapping_gets_input_and_output_state(self):
+        # A mapping needs its input state in the parent and an output state of
+        # the Out template in its own node; the pair scaffold provides both.
         r = query_sofa_component("BarycentricMapping")
+        self.assertTrue(r["success"])
+        self.assertEqual(r["introspection"], "full")
+        self.assertEqual(r["plugin"], "Sofa.Component.Mapping.Linear")
+
+    def test_mapping_honours_pair_template(self):
+        r = query_sofa_component("RigidMapping", template="Rigid3d,Vec3d")
+        self.assertEqual(r["introspection"], "full")
+        self.assertIn("rigidIndexPerPoint", r["data_fields"])
+
+    def test_registered_but_not_instantiable_fallback(self):
+        # Topological mappings need typed input/output topologies the scaffold
+        # does not provide, so this stays metadata-only.
+        r = query_sofa_component("Hexa2TetraTopologicalMapping")
         self.assertTrue(r["success"])            # NOT a false negative
         self.assertEqual(r["introspection"], "metadata_only")
         self.assertIsNone(r["data_fields"])
         self.assertIsNone(r["template"])  # schema uniform with the full path
-        self.assertEqual(r["plugin"], "Sofa.Component.Mapping.Linear")
         self.assertNotIn("misspelled", str(r).lower())
+
+    def test_isolated_query_matches_in_process(self):
+        from sofa_mcp.architect.component_query import query_sofa_component_isolated
+        r = query_sofa_component_isolated("MechanicalObject")
+        self.assertTrue(r["success"])
+        self.assertEqual(r["introspection"], "full")
+        self.assertIn("position", r["data_fields"])
 
     def test_unknown_class_is_failure(self):
         r = query_sofa_component("TotallyMadeUpComponentXYZ")

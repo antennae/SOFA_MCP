@@ -178,7 +178,7 @@ def check_rule_1_plugins(root):
                 # Class not in plugin cache and not core-builtin: unknown.
                 out.append({
                     "rule": "rule_1_plugins",
-                    "severity": "warning",
+                    "severity": "note",
                     "subject": path,
                     "message": f"Class '{cls}' is not in the plugin cache; cannot verify its plugin is loaded.",
                 })
@@ -186,7 +186,7 @@ def check_rule_1_plugins(root):
             if plugin not in declared:
                 out.append({
                     "rule": "rule_1_plugins",
-                    "severity": "error",
+                    "severity": "note",
                     "subject": path,
                     "message": f"Class '{cls}' requires plugin '{plugin}' but no RequiredPlugin loads it.",
                 })
@@ -216,17 +216,17 @@ def check_rule_2_animation_loop(root):
 
     if not has_free and not has_default:
         out.append({
-            "rule": "rule_2_animation_loop", "severity": "warning", "subject": "/root",
+            "rule": "rule_2_animation_loop", "severity": "note", "subject": "/root",
             "message": "No AnimationLoop declared. SOFA will silently auto-instantiate DefaultAnimationLoop, hiding constraint-related bugs.",
         })
     elif has_free and has_default:
         out.append({
-            "rule": "rule_2_animation_loop", "severity": "error", "subject": "/root",
+            "rule": "rule_2_animation_loop", "severity": "note", "subject": "/root",
             "message": "Both FreeMotionAnimationLoop and DefaultAnimationLoop declared. Pick one.",
         })
     elif needs_free and not has_free:
         out.append({
-            "rule": "rule_2_animation_loop", "severity": "error", "subject": "/root",
+            "rule": "rule_2_animation_loop", "severity": "note", "subject": "/root",
             "message": "Scene has constraint/actuator/correction components but uses DefaultAnimationLoop. Switch to FreeMotionAnimationLoop.",
         })
     else:
@@ -267,7 +267,7 @@ def check_rule_3_time_integration(root):
 
         if not has_solver:
             out.append({
-                "rule": "rule_3_time_integration", "severity": "error", "subject": path,
+                "rule": "rule_3_time_integration", "severity": "note", "subject": path,
                 "message": "Unmapped MechanicalObject has no ODE solver in its ancestor chain.",
             })
 
@@ -307,7 +307,7 @@ def check_rule_4_linear_solver(root):
 
         if not found:
             out.append({
-                "rule": "rule_4_linear_solver", "severity": "error", "subject": path,
+                "rule": "rule_4_linear_solver", "severity": "note", "subject": path,
                 "message": f"Implicit ODE solver(s) {ode_classes_here} have no linear solver in the same node or descendants. Add SparseLDLSolver (or CGLinearSolver for very large systems).",
             })
 
@@ -338,7 +338,7 @@ def check_rule_5_constraint_handling(root):
     # 5A: FreeMotion → root needs a constraint solver (forward NNCG/etc OR inverse QP).
     if has_free and not has_forward_solver and not has_qp:
         out.append({
-            "rule": "rule_5_constraint_handling", "severity": "error", "subject": "/root",
+            "rule": "rule_5_constraint_handling", "severity": "note", "subject": "/root",
             "message": "FreeMotionAnimationLoop declared but no constraint solver at root. Add NNCGConstraintSolver (forward) or QPInverseProblemSolver (inverse).",
         })
 
@@ -352,7 +352,7 @@ def check_rule_5_constraint_handling(root):
     if inverse_users and not has_qp:
         examples = ", ".join(sorted({c for c, _ in inverse_users})[:3])
         out.append({
-            "rule": "rule_5_constraint_handling", "severity": "error", "subject": "/root",
+            "rule": "rule_5_constraint_handling", "severity": "note", "subject": "/root",
             "message": f"Scene uses SoftRobots.Inverse classes ({examples}) but no QPInverseProblemSolver at root.",
         })
 
@@ -374,7 +374,7 @@ def check_rule_5_constraint_handling(root):
                     break
             if not has_correction:
                 out.append({
-                    "rule": "rule_5_constraint_handling", "severity": "error", "subject": path,
+                    "rule": "rule_5_constraint_handling", "severity": "note", "subject": path,
                     "message": "Deformable subtree (has ODE solver) under FreeMotionAnimationLoop has no *ConstraintCorrection. Add GenericConstraintCorrection.",
                 })
 
@@ -414,122 +414,12 @@ def check_rule_6_forcefield_mapping(root):
                     break
             if not found_mo:
                 out.append({
-                    "rule": "rule_6_forcefield_mapping", "severity": "error", "subject": path,
+                    "rule": "rule_6_forcefield_mapping", "severity": "note", "subject": path,
                     "message": f"ForceField '{cls}' has no MechanicalObject in its ancestor chain.",
                 })
     if not out:
         out.append({"rule": "rule_6_forcefield_mapping", "severity": "ok", "subject": "/root",
                     "message": "All force fields can reach a mechanical object."})
-    return out
-
-
-# Volumetric topology container classes.
-_VOLUMETRIC_TOPO_CLASSES = {
-    "TetrahedronSetTopologyContainer",
-    "HexahedronSetTopologyContainer",
-}
-# Shell FEM classes that exempt BarycentricMapping from the volumetric-parent rule.
-_SHELL_FEM_CLASSES = {"TriangularFEMForceField", "QuadBendingFEMForceField"}
-
-
-def _resolve_topology_filename(obj):
-    """For a MeshTopology-like component, return the file it loads from.
-
-    Two patterns:
-      1. Direct: `MeshTopology(filename="...")` — return the filename Data.
-      2. Via loader: `MeshTopology(src="@loader")` paired with a sibling
-         MeshVTKLoader/MeshOBJLoader/MeshGmshLoader. Scan sibling objects in
-         the same node for a mesh loader (class name ends with "Loader") that
-         has a `filename` Data — follow whichever sibling has a non-empty one.
-
-    Returns the filename string, or None if neither pattern resolves.
-    """
-    fname = _data_value(obj, "filename")
-    if fname and isinstance(fname, str):
-        return fname
-    try:
-        ctx = obj.getContext() if hasattr(obj, "getContext") else None
-    except Exception:
-        ctx = None
-    if ctx is None:
-        return None
-    for sibling in getattr(ctx, "objects", []):
-        if sibling is obj:
-            continue
-        sib_cls = _safe_class_name(sibling)
-        if sib_cls.endswith("Loader"):
-            loader_fname = _data_value(sibling, "filename")
-            if loader_fname and isinstance(loader_fname, str):
-                return loader_fname
-    return None
-
-
-def _node_is_volumetric(node):
-    """Heuristic: does this node carry a topology container that supports tetra/hexa elements?"""
-    for obj in getattr(node, "objects", []):
-        cls = _safe_class_name(obj)
-        if cls in _VOLUMETRIC_TOPO_CLASSES:
-            return True
-        if cls == "MeshTopology":
-            fname = _resolve_topology_filename(obj)
-            if fname and fname.lower().endswith((".vtk", ".msh", ".vtu")):
-                return True
-        if cls in {"RegularGridTopology", "SparseGridTopology"}:
-            n_data = _data_value(obj, "n")
-            try:
-                if n_data is not None and len(n_data) >= 3 and all(int(x) > 1 for x in n_data[:3]):
-                    return True
-            except Exception:
-                pass
-    return False
-
-
-def check_rule_7_topology(root):
-    """Volumetric FFs need volumetric topology; BarycentricMapping parent volumetric except shell FEM."""
-    out = []
-    parent_map = _build_parent_map(root)
-
-    # 7A: Volumetric FF needs a volumetric topology in same node or ancestor chain.
-    for n, path in _iter_nodes(root):
-        for obj in getattr(n, "objects", []):
-            cls = _safe_class_name(obj)
-            if cls.startswith("Tetrahedron") and cls.endswith("ForceField"):
-                pass
-            elif cls.startswith("Hexahedron") and cls.endswith("ForceField"):
-                pass
-            else:
-                continue
-            has_volumetric = False
-            for anc in _ancestors(n, parent_map):
-                if _node_is_volumetric(anc):
-                    has_volumetric = True
-                    break
-            if not has_volumetric:
-                out.append({
-                    "rule": "rule_7_topology", "severity": "error", "subject": path,
-                    "message": f"'{cls}' requires a volumetric topology container (TetrahedronSetTopologyContainer / HexahedronSetTopologyContainer / MeshTopology from .vtk|.msh|.vtu / 3D RegularGridTopology) in scope.",
-                })
-
-    # 7B: BarycentricMapping → parent node must be volumetric, unless parent has a shell FEM.
-    for n, path in _iter_nodes(root):
-        if not _node_has_class(n, "BarycentricMapping"):
-            continue
-        parent = parent_map.get(_node_key(n))
-        if parent is None:
-            continue
-        if _node_is_volumetric(parent):
-            continue
-        parent_classes = {_safe_class_name(o) for o in getattr(parent, "objects", [])}
-        if parent_classes & _SHELL_FEM_CLASSES:
-            continue  # shell-FEM exemption
-        out.append({
-            "rule": "rule_7_topology", "severity": "error", "subject": path,
-            "message": "BarycentricMapping's parent node is neither volumetric nor a shell FEM (TriangularFEMForceField / QuadBendingFEMForceField).",
-        })
-
-    if not out:
-        out.append({"rule": "rule_7_topology", "severity": "ok", "subject": "/root",
-                    "message": "Topology containers and mappings are consistent."})
     return out
 
 
@@ -578,7 +468,7 @@ def check_rule_8_collision_pipeline(root):
 
     if missing:
         out.append({
-            "rule": "rule_8_collision_pipeline", "severity": "error", "subject": "/root",
+            "rule": "rule_8_collision_pipeline", "severity": "note", "subject": "/root",
             "message": "Scene has collision models but root is missing: " + ", ".join(missing),
         })
     else:
@@ -604,7 +494,7 @@ def check_rule_9_units(root):
     # Typo discriminator: |g| close to 9180 but not 9810.
     if 9100 < gmag < 9260:
         out.append({
-            "rule": "rule_9_units", "severity": "error", "subject": "/root",
+            "rule": "rule_9_units", "severity": "note", "subject": "/root",
             "message": f"Gravity magnitude is {gmag:.1f}; this looks like a -9180 typo of -9810 (mm/g/s).",
         })
         unit_system = None
@@ -614,7 +504,7 @@ def check_rule_9_units(root):
         unit_system = "mm/g/s"
     else:
         out.append({
-            "rule": "rule_9_units", "severity": "warning", "subject": "/root",
+            "rule": "rule_9_units", "severity": "note", "subject": "/root",
             "message": f"Gravity magnitude {gmag:.3f} matches neither SI (~9.81) nor mm/g/s (~9810).",
         })
         unit_system = None
@@ -639,7 +529,7 @@ def check_rule_9_units(root):
                     ym_outliers.append((path, _safe_class_name(obj), ym_val, "mm/g/s", "> 1e9"))
         for path, cls, ym_val, system, threshold in ym_outliers:
             out.append({
-                "rule": "rule_9_units", "severity": "warning", "subject": path,
+                "rule": "rule_9_units", "severity": "note", "subject": path,
                 "message": f"In {system} scene, '{cls}' has youngModulus={ym_val} ({threshold}) — likely a units mismatch.",
             })
         if not out:
@@ -687,7 +577,6 @@ def summarize(root):
         check_rule_4_linear_solver,
         check_rule_5_constraint_handling,
         check_rule_6_forcefield_mapping,
-        check_rule_7_topology,
         check_rule_8_collision_pipeline,
         check_rule_9_units,
     ):
@@ -696,7 +585,7 @@ def summarize(root):
         except Exception as e:
             checks.append({
                 "rule": fn.__name__.replace("check_", ""),
-                "severity": "error",
+                "severity": "note",
                 "subject": "/root",
                 "message": f"Internal check error: {e}",
             })

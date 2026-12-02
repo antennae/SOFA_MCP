@@ -87,9 +87,9 @@ def test_diagnose_scene_anomaly_lift_rule_4(tmp_path):
 
     # Whether the runner succeeds or not depends on SOFA tolerance; the anomaly
     # comes from the parent's summarize call regardless.
-    rule_4 = [a for a in result["anomalies"] if a.get("rule") == "rule_4_linear_solver"]
-    assert rule_4, f"expected rule_4_linear_solver in anomalies; got {result['anomalies']}"
-    assert any(a.get("severity") == "error" for a in rule_4)
+    rule_4 = [a for a in result["structural_notes"] if a.get("rule") == "rule_4_linear_solver"]
+    assert rule_4, f"expected rule_4_linear_solver in structural_notes; got {result['structural_notes']}"
+    assert any(a.get("severity") == "note" for a in rule_4)
 
 
 _TIMEOUT_SCENE = """
@@ -215,10 +215,9 @@ def test_runner_structural_anomaly_multimapping_node_has_solver():
 
 
 def test_runner_printlog_activation_targets():
-    """Cantilever beam exercises the four printLog target categories
-    (animation loop, constraint solver, ODE solver, constraint correction)
-    plus negative cases (linear solver should NOT activate, MechanicalObject
-    should NOT activate).
+    """Cantilever beam exercises the three printLog target categories
+    (animation loop, constraint solver, constraint correction) plus negative
+    cases (ODE solver, linear solver and MechanicalObject must NOT activate).
     """
     scene = os.path.join(PROJECT_ROOT, "archiv", "cantilever_beam.py")
     payload = _run_runner_directly(scene, steps=0)
@@ -230,8 +229,10 @@ def test_runner_printlog_activation_targets():
     # Positive cases.
     assert any("FreeMotionAnimationLoop" in p for p in activated)
     assert any("NNCGConstraintSolver" in p for p in activated)
-    assert any("EulerImplicitSolver" in p for p in activated)
     assert any("GenericConstraintCorrection" in p for p in activated)
+    assert not any("EulerImplicitSolver" in p for p in activated), (
+        f"ODE solvers should not be printLog targets; got {activated}"
+    )
     # Negative cases: linear solvers + MechanicalObjects must not be touched.
     assert not any("SparseLDLSolver" in p for p in activated), (
         f"SparseLDLSolver should not be a printLog target; got {activated}"

@@ -5,9 +5,8 @@ surfaces the expected signal:
   - m5_cables_unactuated: NO anomaly fires; max_displacement_per_mo
     near zero; perturb_and_run with restored cable value yields
     larger displacement (data-driven hypothesis path).
-  - m5_units_mismatch: rule_9_units fires at warning severity.
-  - m5_missing_collision: rule_8_collision_pipeline fires at error.
-  - m5_broken_mapping: rule_7_topology fires at error.
+  - m5_units_mismatch: rule_9_units is reported in structural_notes.
+  - m5_missing_collision: rule_8_collision_pipeline is reported in structural_notes.
 
 The agent-reasoning half of M5 ((b) hypothesis, (c) probe call) is
 verified manually per docs/specs/2026-05-02-m5-gate.md.
@@ -81,37 +80,36 @@ def test_m5_cables_unactuated_data_driven():
     )
 
 
-def test_m5_units_mismatch_rule_9_warning():
+def test_m5_units_mismatch_rule_9_note():
     """Fixture 2: mm/g/s gravity with absurdly stiff youngModulus (SI-Pa
-    interpreted as mm/g/s scale). Rule 9 fires at WARNING severity per
-    the check at _summary_runtime_template.py: gmag≈9810 → mm/g/s →
-    ym>1e9 is suspicious."""
+    interpreted as mm/g/s scale). Rule 9 is reported as a structural note
+    (gmag≈9810 → mm/g/s → ym>1e9 is suspicious), not as a runtime anomaly."""
     fixture = os.path.join(FIXTURES_DIR, "m5_units_mismatch.py")
     assert os.path.exists(fixture)
 
     result = diagnostics.diagnose_scene(fixture, steps=5, dt=0.01)
 
-    rule_9 = [a for a in result["anomalies"] if a.get("rule") == "rule_9_units"]
-    assert rule_9, f"expected rule_9_units; got {result['anomalies']}"
-    # Severity is warning per the rule check, not error.
-    assert any(a.get("severity") == "warning" for a in rule_9), (
-        f"expected rule_9 warning severity; got {[a.get('severity') for a in rule_9]}"
+    rule_9 = [a for a in result["structural_notes"] if a.get("rule") == "rule_9_units"]
+    assert rule_9, f"expected rule_9_units; got {result['structural_notes']}"
+    assert any(a.get("severity") == "note" for a in rule_9), (
+        f"expected rule_9 note severity; got {[a.get('severity') for a in rule_9]}"
     )
+    assert not any(a.get("rule") == "rule_9_units" for a in result["anomalies"])
 
 
-def test_m5_missing_collision_rule_8_error():
+def test_m5_missing_collision_rule_8_note():
     """Fixture 3: scene with *CollisionModel components but no root-level
     pipeline (no CollisionPipeline / BroadPhase / NarrowPhase /
-    Intersection / CollisionResponse). Rule 8 fires at error severity."""
+    Intersection / CollisionResponse). Rule 8 is reported as a structural note."""
     fixture = os.path.join(FIXTURES_DIR, "m5_missing_collision.py")
     assert os.path.exists(fixture)
 
     result = diagnostics.diagnose_scene(fixture, steps=5, dt=0.01)
 
-    rule_8 = [a for a in result["anomalies"] if a.get("rule") == "rule_8_collision_pipeline"]
-    assert rule_8, f"expected rule_8_collision_pipeline; got {result['anomalies']}"
-    assert any(a.get("severity") == "error" for a in rule_8), (
-        f"expected rule_8 error severity; got {[a.get('severity') for a in rule_8]}"
+    rule_8 = [a for a in result["structural_notes"] if a.get("rule") == "rule_8_collision_pipeline"]
+    assert rule_8, f"expected rule_8_collision_pipeline; got {result['structural_notes']}"
+    assert any(a.get("severity") == "note" for a in rule_8), (
+        f"expected rule_8 note severity; got {[a.get('severity') for a in rule_8]}"
     )
 
 
@@ -165,19 +163,3 @@ def test_diagnose_env_override_reaches_subprocess():
         f"baseline node_count={base_nodes}, override node_count={over_nodes}"
     )
 
-
-def test_m5_broken_mapping_rule_7_error():
-    """Fixture 4: BarycentricMapping in a child node whose parent has
-    only a bare MeshTopology (no filename Data, no loader sibling, no
-    shell FEM). Rule 7B fires at error severity per
-    _summary_runtime_template.py:check_rule_7_topology."""
-    fixture = os.path.join(FIXTURES_DIR, "m5_broken_mapping.py")
-    assert os.path.exists(fixture)
-
-    result = diagnostics.diagnose_scene(fixture, steps=5, dt=0.01)
-
-    rule_7 = [a for a in result["anomalies"]
-              if a.get("rule") == "rule_7_topology" and a.get("severity") == "error"]
-    assert rule_7, (
-        f"expected rule_7_topology error; got {result['anomalies']}"
-    )
