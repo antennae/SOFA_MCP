@@ -5,6 +5,8 @@ Utilities for STL-to-volume mesh conversion using GMSH.
 from contextlib import contextmanager
 from typing import Dict, List
 
+import sys
+
 import gmsh  # type: ignore
 import numpy as np
 import pymeshlab  # type: ignore
@@ -69,7 +71,7 @@ def add_vertex_to_gmsh_model(vertex_list: list):
             point_tag = gmsh.model.occ.addPoint(x, y, z, -1)
             point_list.append(point_tag)
         except Exception as e:
-            print(f"Error adding point {i} at ({x}, {y}, {z}): {e}")
+            print(f"Error adding point {i} at ({x}, {y}, {z}): {e}", file=sys.stderr)
             raise
     gmsh.model.occ.synchronize()
     return point_list
@@ -107,7 +109,7 @@ def add_surface_and_volume(face_matrix: list, point_list: list):
 
                 # Skip if trying to create line between same points
                 if current_curve[0] == current_curve[1]:
-                    print(f"Skipping degenerate curve: {current_curve}")
+                    print(f"Skipping degenerate curve: {current_curve}", file=sys.stderr)
                     break
 
                 # check if current curve are in the dictionary
@@ -134,8 +136,8 @@ def add_surface_and_volume(face_matrix: list, point_list: list):
                             f"({point_list[current_curve[0]]}) "
                             f"and {current_curve[1]} "
                             f"({point_list[current_curve[1]]}): {e}"
-                        )
-                        print(f"Face {face_idx}: {face_list}")
+                        , file=sys.stderr)
+                        print(f"Face {face_idx}: {face_list}", file=sys.stderr)
                         break
 
                 elif flag_current_curve_in_dict:
@@ -153,7 +155,7 @@ def add_surface_and_volume(face_matrix: list, point_list: list):
                 skipped_faces += 1
 
         except Exception as e:
-            print(f"Error processing face {face_idx}: {e}")
+            print(f"Error processing face {face_idx}: {e}", file=sys.stderr)
             skipped_faces += 1
             continue
 
@@ -259,9 +261,9 @@ def remove_duplicate_vertices(vertices, faces, tolerance=1e-3):
         if len(set(new_face)) == 3:
             updated_faces.append(new_face)
         else:
-            print(f"Skipping degenerate face: {new_face} (original: {face})")
+            print(f"Skipping degenerate face: {new_face} (original: {face})", file=sys.stderr)
 
-    print(f"Removed {len(vertices) - len(unique_vertices)} duplicate vertices")
+    print(f"Removed {len(vertices) - len(unique_vertices)} duplicate vertices", file=sys.stderr)
     return unique_vertices, np.array(updated_faces)
 
 
@@ -287,7 +289,7 @@ def load_stl_into_gmsh(file_name, remove_duplicates=False):
         print(
             f"Original vertices: {len(mesh_vertex_matrix)}, "
             f"Unique vertices: {len(unique_vertices)}"
-        )
+        , file=sys.stderr)
 
         gmsh_point_list = add_vertex_to_gmsh_model(unique_vertices)
         volume_tag = add_surface_and_volume(face_mapping, gmsh_point_list)

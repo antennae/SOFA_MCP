@@ -21,7 +21,7 @@ import sofa_mcp.architect.mesh_generator as mesh_generator
 import sofa_mcp.architect.component_query as component_query
 import sofa_mcp.architect.scene_writer as scene_writer
 import sofa_mcp.observer.stepping as stepping
-import sofa_mcp.observer.renderer as renderer
+from sofa_mcp._isolated import call_isolated
 import sofa_mcp.observer.diagnostics as diagnostics
 from sofa_mcp.observer import probes
 import sofa_mcp.optimizer.patcher as patcher
@@ -172,7 +172,10 @@ def update_data_field(scene_path: str, object_name: str, field_name: str, new_va
 @mcp.tool()
 def run_and_extract(scene_path: str, steps: int, dt: float, node_path: str, field: str) -> dict:
     """Runs a SOFA simulation and extracts data from a specified field at each step. Results are saved to a file; the response carries `data_shape` as [steps, *per_step_shape] and `data_preview` with the first rows of the first and last steps."""
-    return stepping.run_and_extract(scene_path, steps, dt, node_path, field)
+    return call_isolated(
+        "sofa_mcp.observer.stepping", "run_and_extract",
+        {"scene_path": scene_path, "steps": steps, "dt": dt, "node_path": node_path, "field": field},
+    )
 
 
 @mcp.tool()
@@ -186,14 +189,17 @@ def render_scene_snapshot(
     show_edges: bool = False,
 ) -> dict:
     """Runs a SOFA scene for N steps and renders the final state to a PNG via offscreen PyVista. Auto-discovers MechanicalObjects and uses sibling OglModel colors when available."""
-    return renderer.render_scene_snapshot(
-        scene_path=scene_path,
-        steps=steps,
-        dt=dt,
-        output_path=output_path,
-        image_size=image_size,
-        background=background,
-        show_edges=show_edges,
+    return call_isolated(
+        "sofa_mcp.observer.renderer", "render_scene_snapshot",
+        {
+            "scene_path": scene_path,
+            "steps": steps,
+            "dt": dt,
+            "output_path": output_path,
+            "image_size": list(image_size),
+            "background": background,
+            "show_edges": show_edges,
+        },
     )
 
 
@@ -355,7 +361,7 @@ def get_plugins_for_components(component_names: list[str], context_components: l
         (e.g. `GenericConstraintSolver` → `BlockGaussSeidel...`), or
       - the literal string `"Component not found in cache"` when truly unknown.
     """
-    return component_query.get_plugins_for_components(component_names, context_components=context_components)
+    return component_query.get_plugins_for_components_isolated(component_names, context_components=context_components)
 
 
 @mcp.tool(task=_RUN_AS_TASK)
@@ -454,26 +460,41 @@ async def perturb_and_run(
 
 
 def main() -> None:
-    from sofa_mcp.architect.plugin_cache import generate_and_save_plugin_map
+    import argparse
+
+    parser = argparse.ArgumentParser(description="SOFA MCP server")
+    parser.add_argument(
+        "--stdio", action="store_true",
+        help="Serve over stdin/stdout so the MCP client starts the server itself "
+             "(default: streamable HTTP on 127.0.0.1:$SOFA_MCP_PORT, 8000).",
+    )
+    args = parser.parse_args()
+
+    # Built in a subprocess: loading every plugin into this process would put
+    # SOFA's output on stdout, which is the JSON-RPC stream under --stdio.
     _log_server_event("info", "Plugin cache generation starting...")
-    try:
-        generate_and_save_plugin_map()
-        _log_server_event("info", "Plugin cache generation complete.")
-    except Exception as e:
-        _log_server_event("error", f"Plugin cache generation failed: {e}\n{traceback.format_exc()}")
-        raise
+    result = call_isolated("sofa_mcp.architect.plugin_cache", "generate_and_save_plugin_map", {})
+    if not isinstance(result, dict) or "error" in result or not result:
+        msg = f"Plugin cache generation failed: {result}"
+        _log_server_event("error", msg)
+        raise RuntimeError(msg)
+    _log_server_event("info", f"Plugin cache generation complete ({len(result)} classes).")
 
     port = int(os.environ.get("SOFA_MCP_PORT", "8000"))
-    _log_server_event("info", f"Starting FastMCP on 127.0.0.1:{port}/mcp")
     try:
-        mcp.run(
-            transport="streamable-http",
-            host="127.0.0.1",
-            port=port,
-            path="/mcp",
-            stateless_http=True,
-            json_response=True,
-        )
+        if args.stdio:
+            _log_server_event("info", "Starting FastMCP on stdio")
+            mcp.run(transport="stdio", show_banner=False)
+        else:
+            _log_server_event("info", f"Starting FastMCP on 127.0.0.1:{port}/mcp")
+            mcp.run(
+                transport="streamable-http",
+                host="127.0.0.1",
+                port=port,
+                path="/mcp",
+                stateless_http=True,
+                json_response=True,
+            )
     except BaseException as e:
         # BaseException catches KeyboardInterrupt and SystemExit too — we want
         # *any* termination recorded, since the original crash report (issue 6)

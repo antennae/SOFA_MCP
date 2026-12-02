@@ -31,7 +31,7 @@ class TestComponentQuery(unittest.TestCase):
         self.assertIn("error", result)
 
 
-    @patch('sofa_mcp.architect.component_query.Sofa.Core')
+    @patch("Sofa.Core")
     def test_component_not_found(self, mock_sofa_core):
         """
         Test that an error is returned if the component cannot be created.
@@ -46,7 +46,7 @@ class TestComponentQuery(unittest.TestCase):
         self.assertIn("error", result)
         self.assertEqual(result["error"], "Could not create an instance of NonExistentComponent for inspection.")
 
-    @patch('sofa_mcp.architect.component_query.Sofa.Core')
+    @patch("Sofa.Core")
     def test_query_sofa_component_success(self, mock_sofa_core):
         """
         Test querying a component successfully.
@@ -83,7 +83,7 @@ class TestComponentQuery(unittest.TestCase):
         self.assertEqual(str(result["data_fields"]["my_data"]["value"]), "default_value")
         self.assertEqual(result["data_fields"]["my_data"]["help"], "A test data field.")
 
-    @patch('sofa_mcp.architect.component_query.Sofa.Core')
+    @patch("Sofa.Core")
     def test_generic_exception(self, mock_sofa_core):
         """
         Test the generic exception handler.
@@ -95,7 +95,7 @@ class TestComponentQuery(unittest.TestCase):
         self.assertEqual(result["error"], "An error occurred: A generic error.")
 
 
-    @patch('sofa_mcp.architect.component_query.Sofa.Core')
+    @patch("Sofa.Core")
     def test_search_sofa_components_success(self, mock_sofa_core):
         mock_factory_inst = MagicMock()
         mock_factory_inst.getClassNames.return_value = [
@@ -126,7 +126,7 @@ class TestComponentQuery(unittest.TestCase):
         result = search_sofa_components("anything")
         self.assertIn("error", result)
 
-    @patch('sofa_mcp.architect.component_query.Sofa.Core')
+    @patch("Sofa.Core")
     def test_query_with_context_and_template(self, mock_sofa_core):
         """
         Test that context_components and template are correctly used.
@@ -153,7 +153,7 @@ class TestComponentQuery(unittest.TestCase):
 
         self.assertTrue(result["success"])
 
-    @patch('sofa_mcp.architect.component_query.Sofa.Core')
+    @patch("Sofa.Core")
     def test_universal_fields_stripped_mocked(self, mock_sofa_core):
         def mk(name):
             d = MagicMock()
@@ -219,7 +219,7 @@ class TestComponentQuery(unittest.TestCase):
         # The _comment key must be stripped.
         self.assertNotIn("_comment", renames)
 
-    @patch('sofa_mcp.architect.component_query.Sofa.Core')
+    @patch("Sofa.Core")
     @patch('sofa_mcp.architect.plugin_cache.load_plugin_map')
     @patch('sofa_mcp.architect.plugin_cache.get_cache_path')
     def test_get_plugin_for_component_returns_rename_hint(self, mock_cache_path, mock_load, mock_sofa_core):

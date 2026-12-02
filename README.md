@@ -39,11 +39,19 @@ Pulls `fastmcp`, `trimesh`, `gmsh`, `pymeshlab`, `scipy`, and `pyvista`. SOFA it
 sofa-mcp
 ```
 
-The server listens on `http://127.0.0.1:8000/mcp` (streamable HTTP, JSON-RPC 2.0). On first launch it scans `$SOFA_ROOT/lib` to build the plugin → component cache (`.sofa_mcp_results/.sofa-component-plugin-map.json`); this takes ~30 seconds and only happens once.
+The server listens on `http://127.0.0.1:8000/mcp` (streamable HTTP, JSON-RPC 2.0). With `--stdio` it serves over stdin/stdout instead, for a client that starts it (below). On every start it scans `$SOFA_ROOT/lib` in a subprocess to rebuild the plugin → component cache (`.sofa_mcp_results/.sofa-component-plugin-map.json`); this takes a few seconds.
 
 ### Connect your agent (Claude Code)
 
-Without this step the tools are only reachable via raw `curl` — the agent loses the per-tool schemas and starts guessing tool names. Register the server once so the tools appear as native functions:
+Without this step the tools are only reachable via raw `curl` — the agent loses the per-tool schemas and starts guessing tool names. Register the server once so the tools appear as native functions. Recommended: let Claude Code start the server itself over stdio, so there is no separate process to keep running:
+
+```bash
+claude mcp add --scope user sofa-mcp \
+  -e SOFA_ROOT="$SOFA_ROOT" -e PYTHONPATH="$PYTHONPATH" \
+  -- ~/venv/bin/python /absolute/path/to/SOFA_MCP/sofa_mcp/server.py --stdio
+```
+
+`SOFA_ROOT` and `PYTHONPATH` are captured from your shell when you run the command; the server refuses to start without them. Alternatively, run the HTTP server yourself (above) and register its URL:
 
 ```bash
 claude mcp add --transport http --scope user sofa-mcp http://127.0.0.1:8000/mcp
@@ -54,7 +62,7 @@ claude mcp add --transport http --scope user sofa-mcp http://127.0.0.1:8000/mcp
 
 Verify with `claude mcp list` (should show `sofa-mcp: ✓ connected`) or `/mcp` inside a session. Tools appear as `mcp__sofa-mcp__<tool_name>`.
 
-Claude Code does not start the server; start `sofa-mcp` before or during the session. If the server dies mid-session (`MCP error -32000: Connection closed`), restart it, run `/mcp` to reconnect, and check `~/.sofa_mcp_results/server.log`.
+With the HTTP registration, Claude Code does not start the server; start `sofa-mcp` before or during the session. Either way, if the server dies mid-session (`MCP error -32000: Connection closed`), restart it, run `/mcp` to reconnect, and check `~/.sofa_mcp_results/server.log`.
 
 Other MCP clients (Gemini CLI, Cursor, Copilot CLI) connect the same way — point a `streamable-http` server entry at `http://127.0.0.1:8000/mcp` in the client's MCP config.
 

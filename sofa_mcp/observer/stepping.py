@@ -5,8 +5,9 @@ import copy
 import json
 import tempfile
 from datetime import datetime
-import Sofa.Core
-import Sofa.Simulation
+
+# SOFA is imported inside run_and_extract: the server imports this module for
+# process_simulation_data and must not load SOFA (see sofa_mcp/_isolated.py).
 
 def run_and_extract(scene_path: str, steps: int, dt: float, node_path: str, field: str) -> dict:
     """
@@ -30,6 +31,9 @@ def run_and_extract(scene_path: str, steps: int, dt: float, node_path: str, fiel
     """
     if not os.path.exists(scene_path):
         return {"success": False, "error": f"Scene file not found: {scene_path}"}
+
+    import Sofa.Core
+    import Sofa.Simulation
 
     # Load the scene module
     try:

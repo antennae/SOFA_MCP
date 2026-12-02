@@ -7,8 +7,8 @@ import os
 import re
 import types
 
-import Sofa.Core
-from . import factory_utils
+# SOFA is imported inside the functions that need it, never at module level:
+# the server imports this module and must not load SOFA (see sofa_mcp/_isolated.py).
 
 
 _AUTO_IMPORTED_PLUGINS = False
@@ -149,6 +149,7 @@ def _get_class_entry_metadata(component_name: str) -> Optional[Dict[str, Any]]:
                 SofaRuntime.importPlugin(plugin)
             except Exception:
                 pass
+        import Sofa.Core
         ce = Sofa.Core.ObjectFactory.getComponent(component_name)
         templates = sorted(str(t) for t in ce.templates if isinstance(t, str))
         dt = ce.defaultTemplate
@@ -298,6 +299,7 @@ def query_sofa_component(
             (name, printLog, tags, bbox, componentState, listening). Default False.
     """
     try:
+        import Sofa.Core
         import SofaRuntime
 
         base_plugins = [
@@ -500,7 +502,6 @@ def query_sofa_component(
 
 
 
-_QUERY_RUNNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_query_runner.py")
 _QUERY_TIMEOUT_S = 60
 
 
@@ -514,55 +515,24 @@ def query_sofa_component_isolated(
     """Run `query_sofa_component` in a fresh subprocess with a timeout.
 
     Instantiating an arbitrary class can kill or hang the Python process
-    (in a sweep of the registry, MeshSampler and ConnectToOptiTrack_Optim
-    killed it and ReceiveMarkersFromMotiveAPI hung it), so the server never
+    (in a sweep of the registry, MeshSampler killed it), so the server never
     does it in its own process. A crash or timeout comes back as
     `success: false` saying which."""
-    import subprocess
-    import tempfile
+    from sofa_mcp._isolated import call_isolated
 
-    args = {
-        "component_name": component_name,
-        "template": template,
-        "context_components": context_components,
-        "include_universal": include_universal,
-    }
-    with tempfile.NamedTemporaryFile(suffix=".json", mode="w", delete=False, encoding="utf-8") as f:
-        json.dump(args, f)
-        args_path = f.name
-    out_path = args_path[:-5] + ".out.json"
-    try:
-        try:
-            proc = subprocess.run(
-                [os.path.expanduser("~/venv/bin/python"), _QUERY_RUNNER, args_path, out_path],
-                capture_output=True, text=True, encoding="utf-8", errors="replace",
-                timeout=timeout_s,
-            )
-        except subprocess.TimeoutExpired:
-            return {
-                "success": False,
-                "class_name": component_name,
-                "error": f"Timeout: instantiating {component_name} did not return within {timeout_s}s.",
-            }
-        try:
-            with open(out_path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except (OSError, json.JSONDecodeError):
-            tail = "\n".join(((proc.stderr or "") + (proc.stdout or "")).splitlines()[-20:])
-            how = (f"was killed by signal {-proc.returncode}" if proc.returncode < 0
-                   else f"exited with code {proc.returncode}")
-            return {
-                "success": False,
-                "class_name": component_name,
-                "error": f"The query subprocess {how} while instantiating {component_name}; no result.",
-                "output_tail": tail,
-            }
-    finally:
-        for p in (args_path, out_path):
-            try:
-                os.remove(p)
-            except OSError:
-                pass
+    result = call_isolated(
+        "sofa_mcp.architect.component_query", "query_sofa_component",
+        {
+            "component_name": component_name,
+            "template": template,
+            "context_components": context_components,
+            "include_universal": include_universal,
+        },
+        timeout_s=timeout_s,
+    )
+    if isinstance(result, dict) and result.get("success") is False and "class_name" not in result:
+        result["class_name"] = component_name
+    return result
 
 
 def _factory_query_for_rename(component_name: str) -> Optional[str]:
@@ -570,6 +540,7 @@ def _factory_query_for_rename(component_name: str) -> Optional[str]:
     error text (which often contains a "has been replaced since vX.Y by ..."
     block for retired components) or None on success/unavailable factory."""
     try:
+        import Sofa.Core
         node = Sofa.Core.Node("renameProbe")
         node.addObject(component_name)
         return None
@@ -603,17 +574,7 @@ def get_plugin_for_component(component_name: str, context_components: list[dict]
         plugin_map = plugin_cache.load_plugin_map()
 
         if component_name in plugin_map:
-            # Check if the plugin is already loaded in the current context.
-            # This is a bit of a heuristic. We try to add a dummy component from the plugin.
-            # If it succeeds without error, we can say "Already Loaded".
-            try:
-                import SofaRuntime
-                plugin_name = plugin_map[component_name]
-                SofaRuntime.importPlugin(plugin_name)
-                return plugin_name
-            except Exception:
-                 # If import fails, we return the name from cache.
-                 return plugin_map[component_name]
+            return plugin_map[component_name]
 
         # Not in the cache → try the factory and the local renames map.
         # SOFA's own error message is the gold source for rename hints
@@ -658,6 +619,35 @@ def get_plugins_for_components(component_names: list[str], context_components: l
     return results
 
 
+def get_plugins_for_components_isolated(
+    component_names: list[str], context_components: list[dict] = None,
+) -> Dict[str, Any]:
+    """`get_plugins_for_components` for the server process.
+
+    Names in the plugin cache are answered from the cache JSON here. Only the
+    rest (rename hints need SOFA's factory error text; a missing cache needs a
+    rebuild) go to one subprocess, so SOFA never loads in the server."""
+    from . import plugin_cache
+    from sofa_mcp._isolated import call_isolated
+
+    plugin_map = plugin_cache.load_plugin_map()
+    names = sorted(set(component_names))
+    results: Dict[str, Any] = {n: plugin_map[n] for n in names if n in plugin_map}
+    misses = [n for n in names if n not in plugin_map]
+    if misses:
+        rest = call_isolated(
+            "sofa_mcp.architect.component_query", "get_plugins_for_components",
+            {"component_names": misses, "context_components": context_components},
+            timeout_s=_QUERY_TIMEOUT_S,
+        )
+        if isinstance(rest, dict) and rest.get("success") is False and "error" in rest:
+            for n in misses:
+                results[n] = f"Error during plugin query: {rest['error']}"
+        else:
+            results.update(rest)
+    return {n: results[n] for n in names}
+
+
 def _try_get_registered_component_names() -> List[str]:
 
     """Best-effort retrieval of registered SOFA component class names.
@@ -665,6 +655,12 @@ def _try_get_registered_component_names() -> List[str]:
     SOFA Python bindings vary between builds; this probes a few common APIs.
     """
 
+    try:
+        import Sofa
+        import Sofa.Core
+        from . import factory_utils
+    except ImportError:
+        return []
     core = getattr(Sofa, "Core", None)
     if core is None:
         return []
