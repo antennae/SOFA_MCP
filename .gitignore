@@ -200,3 +200,6 @@ cython_debug/
 # Local demo recordings and third-party sample projects (not repo content)
 mcp_demo/
 RobSouple-SOFA/
+
+# dogfooding session reports (local only)
+docs/feedback/

@@ -346,7 +346,7 @@ def test_rule_6_ff_in_child_mo_in_parent_implicit():
     """Ancestor-walk branch: a ForceField in a CHILD node resolves to a
     MechanicalObject in the PARENT via context search (no explicit link). Must
     be ok. Guards the ancestor walk — previously only the same-node case was
-    covered, so this branch shipped untested (see feedback_2026-06-19).
+    covered, so this branch shipped untested.
     """
     plugins = list(P_BASE) + ["Sofa.Component.SolidMechanics.Spring"]
     script = f'''
@@ -417,7 +417,7 @@ def createScene(rootNode):
 
 
 def test_rule_6_explicit_mstate_link_exempt():
-    """Regression for feedback_2026-06-19: a ForceField wired to its MO via an
+    """Regression: a ForceField wired to its MO via an
     explicit `mstate` link, where the MO lives in a sibling subtree (NOT in the
     ancestor chain), is correctly constructed by SOFA and must NOT trigger Rule
     6. Before the fix, rule_6 only exempted object1/object2 and false-positived
@@ -522,8 +522,7 @@ def createScene(rootNode):
 def test_rule_7_meshtopology_src_link_to_vtk_loader_is_volumetric():
     """Regression: MeshTopology(src='@loader') with a sibling MeshVTKLoader
     pointing at a .vtk file should NOT trigger rule 7. The previous check
-    only looked at MeshTopology.filename and missed the src-link pattern.
-    Verbatim from docs/feedback/feedback_2026-04-30 bug 4."""
+    only looked at MeshTopology.filename and missed the src-link pattern."""
     plugins = list(P_BASE) + [
         "Sofa.Component.IO.Mesh",                       # MeshVTKLoader
         "Sofa.Component.Topology.Container.Constant",   # MeshTopology
@@ -557,8 +556,7 @@ def test_rule_7_barycentric_in_subnode_whose_parent_uses_vtk_loader():
     topology comes via MeshTopology(src='@loader') should NOT trigger
     rule 7B. The rule already walks up to the parent; the bug was that
     _node_is_volumetric returned False on the loader-fed parent (same
-    root cause as test_rule_7_meshtopology_src_link_to_vtk_loader_is_volumetric).
-    Verbatim from docs/feedback/feedback_2026-04-30 bug 5."""
+    root cause as test_rule_7_meshtopology_src_link_to_vtk_loader_is_volumetric)."""
     plugins = list(P_BASE) + [
         "Sofa.Component.IO.Mesh",
         "Sofa.Component.Topology.Container.Constant",

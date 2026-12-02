@@ -91,7 +91,7 @@ def _check_excessive_displacement(
     Non-finite displacements (`inf` / `NaN`) are surfaced as a distinct
     `solver_diverged` anomaly carrying `first_nan_step` rather than the
     "Max displacement inf is infx the mesh extent" string the ratio path
-    would otherwise emit (see docs/feedback/feedback_2026-05-14_pneunet_session.md #7).
+    would otherwise emit.
     """
     anomalies: List[Dict[str, Any]] = []
     disps = metrics.get("max_displacement_per_mo") or {}

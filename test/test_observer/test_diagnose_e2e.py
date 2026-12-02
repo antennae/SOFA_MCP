@@ -120,7 +120,7 @@ def test_diagnose_emits_per_step_displacement_series():
     one entry per step. It must be consistent with the existing scalar peak:
     the max finite entry equals `max_displacement_per_mo`. This is the
     trajectory the agent previously had to track by hand to see 'flat then
-    spike' blowups (feedback_2026-06-19).
+    spike' blowups.
     """
     fixture = os.path.join(FIXTURES_DIR, "env_marker.py")
     result = diagnostics.diagnose_scene(fixture, steps=3, dt=0.01)

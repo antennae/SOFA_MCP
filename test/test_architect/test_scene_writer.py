@@ -91,7 +91,7 @@ class TestSceneWriter(unittest.TestCase):
 
     def test_write_scene_handles_utf8_in_docstring(self):
         # Em-dash (U+2014) used to crash write_scene with 'ascii' codec
-        # can't encode... — see docs/feedback/feedback_2026-04-30.
+        # can't encode.
         script = '''
 def createScene(rootNode):
     """Soft trunk scene — uses cable actuators."""

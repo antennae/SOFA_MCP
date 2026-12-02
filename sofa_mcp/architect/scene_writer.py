@@ -18,7 +18,6 @@ _VALIDATION_SUCCESS_SENTINEL = "SUCCESS: Scene initialized and animated 1 step."
 # broken" — e.g. a constraint got silently removed, a linear system has null
 # size, a mesh loader read nothing. We promote these to success=false so the
 # agent doesn't mistake "subprocess returned 0" for "scene actually works".
-# Reported in docs/feedback/feedback_2026-05-14_pneunet_session.md (issue 1).
 _PROMOTED_WARNING_PATTERNS: Tuple[Tuple[str, "re.Pattern[str]"], ...] = (
     ("constraint_removed", re.compile(r"Constraint will be removed", re.IGNORECASE)),
     ("invalid_index", re.compile(r"Index\s+-?\d+\s+not valid", re.IGNORECASE)),
@@ -124,7 +123,7 @@ def _tree_has_plugin_matching(node, predicate):
 def _assert_required_components(root):
     # Detect by plugin category (the source of truth from SOFA's own grouping)
     # rather than hand-listing class names. Class renames between SOFA versions
-    # then don't need code updates here. See feedback_2026-05-14_pneunet_session.md.
+    # then don't need code updates here.
     checks = {{
         "AnimationLoop": _tree_has_plugin_matching(
             root, lambda p: p.startswith("Sofa.Component.AnimationLoop")
@@ -234,7 +233,7 @@ def validate_scene(
     `cwd=<dir of output_filename>` so the scene's `__file__`-relative mesh
     paths resolve against the directory where the scene will eventually live.
     Without this, `__file__` evaluates to `/tmp/...` and loaders silently
-    read empty meshes — see docs/feedback/feedback_2026-05-14_pneunet_session.md (#2).
+    read empty meshes.
     """
     from sofa_mcp._log_compact import compact_log
 
